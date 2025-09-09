@@ -1,0 +1,19 @@
+[package]
+name = "profile_core"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+directories = "5"
+sha1 = "0.10"
+flate2 = "1"
+tar = "0.4"
+steam_shortcuts_util = "1.0.0"   # Parses/serializes shortcuts.vdf
+shellexpand = "3.1.1"
+chrono = "0.4.41"
+tempfile = "3.21.0"
+regex = "1.11.2"

@@ -1,0 +1,10 @@
+{
+  "name": "RetroManager",
+  "files": [
+    {
+      "directory": ".",
+      "filters": ["*.rs", "*.toml", "*.lock", "*.md"],
+      "recursive": 1
+    }
+  ]
+}
