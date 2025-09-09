@@ -41,10 +41,10 @@ fn main() -> anyhow::Result<()> {
             if profile_core::steam::shortcut_refers_to_rom(sc, &rom.content_path) {
                 found_for_this_rom = true;
 
-                // Dry-run: mutate in-memory; ensure_appendconfig must be idempotent
-                if profile_core::steam::ensure_appendconfig(sc, &active) {
+                // Dry-run: mutate in-memory; ensure_config_flag_for_rom must be idempotent
+                if profile_core::steam::ensure_config_flag_for_rom(sc, &flatpak, &rom.id) {
                     changed += 1;
-                    println!("Would inject --appendconfig for '{}'", rom.label);
+                    println!("Would inject --config for '{}'", rom.label);
                     // Optionally show the new options:
                     // println!("  -> {}", sc.launch_options);
                 }

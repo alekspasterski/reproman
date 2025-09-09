@@ -1,4 +1,4 @@
-use std::default;
+// Core profile management utilities
 
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct ProfileMeta {
@@ -48,7 +48,8 @@ fn set_cfg_key(text: &str, key: &str, value: &str) -> String {
     let mut found = false;
     for line in text.lines() {
         if line.trim_start().starts_with(&pref) {
-            out.push_str(&format!(r#"{key} = "{}"""#, value));
+            // replace existing value (idempotent)
+            out.push_str(&format!(r#"{key} = "{}""#, value));
             out.push('\n');
             found = true;
         } else {
@@ -129,26 +130,6 @@ pub fn activate_profile(
     update_game_cfg_for_profile(&instance, &gid, &selected_profile_dir)
 }
 
-pub fn write_appened_cfg(
-    profile_root: &std::path::Path
-)-> anyhow::Result<()> {
-    let cfg_dir = profile_root.join("config");
-    std::fs::create_dir_all(&cfg_dir)?;
-    let test = format!(
-        r#"savefile_directory = "{saves}"
-savestate_directory = "{states}"
-input_remapping_directory = "{remaps}"
-screenshot_directory = "{shots}"
-"#,
-        saves = profile_root.join("saves").display(),
-        states = profile_root.join("states").display(),
-        remaps = profile_root.join("remaps").display(),
-        shots = profile_root.join("screenshots").display(),
-    );
-    std::fs::write(cfg_dir.join("appended.cfg"), test)?;
-    Ok(())
-}
-
 pub fn copy_existing_saves(
     rom_path: &std::path::Path,
     from_saves: &std::path::Path,
@@ -174,7 +155,7 @@ pub fn copy_existing_saves(
         }
     }
 
-    for entry in walkdir::WalkDir::new(from_states).min_depth(1).min_depth(1) {
+    for entry in walkdir::WalkDir::new(from_states).min_depth(1).max_depth(1) {
         let e = entry?;
         if let Some(s) = e.path().file_stem().and_then(|x| x.to_str()) {
             if s.to_lowercase() == stem {
@@ -191,7 +172,7 @@ pub fn ensure_default_and_activate_if_missing(
 ) -> anyhow::Result<()> {
     // Create default if absent (imports saves/states by steam)
     ensure_default_profile(&instance.saves, &instance.states, rom)?;
-    let cfg = ensure_game_cfg(&instance, &rom.id)?;
+    let _cfg = ensure_game_cfg(&instance, &rom.id)?;
     // If no active.cfg yet, set Default active
     if !has_active_cfg(&instance.saves, &rom.id) {
         //activate_profile(&instance.saves, &rom.id, "Default")?;
@@ -219,7 +200,6 @@ pub fn ensure_default_profile(
     std::fs::create_dir_all(pdir.join("remaps"))?;
     std::fs::create_dir_all(pdir.join("screenshots"))?;
 
-    write_appened_cfg(&pdir)?;
     copy_existing_saves(&rom.content_path, instance_saves, instance_states, &pdir)?;
     Ok(())
 }
@@ -317,8 +297,9 @@ pub fn delete_profile_safe(
     let trash = crate::profiles::profiles_root(instance_saves)
         .join("_trash")
         .join(format!(
-            "{}-{}",
-            chrono::Utc::now().format("%Y%m%d%H%H%S"),
+            "{}-{}-{}",
+            chrono::Utc::now().format("%Y%m%d%H%M%S"),
+            gid.0,
             name
         ));
     std::fs::create_dir_all(trash.parent().unwrap())?;
@@ -353,13 +334,65 @@ pub fn is_active_profile(
     gid: &crate::roms::GameId,
     profile_name: &str,
 ) -> bool {
-    // Simple heuristic: check whether active.cfg contains the selected profile's directory path
+    // Parse the savefile_directory key from active.cfg and compare exact path
     let active = crate::profiles::active_cfg_path(instance_saves, gid);
-    let target = crate::profiles::profile_dir(instance_saves, gid, profile_name);
+    let target = crate::profiles::profile_dir(instance_saves, gid, profile_name)
+        .join("saves")
+        .to_string_lossy()
+        .to_string();
     if let Ok(text) = std::fs::read_to_string(active) {
-        text.contains(&target.join("saves").to_string_lossy().as_ref())
-    } else {
-        false
+        let key = "savefile_directory";
+        let pref = format!("{key} = ");
+        for line in text.lines() {
+            if let Some(rest) = line.trim_start().strip_prefix(&pref) {
+                let val = rest.trim().trim_matches('"');
+                if val == target {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn set_cfg_key_inserts_when_missing() {
+        let original = "video_driver = \"gl\"\n";
+        let out = set_cfg_key(original, "savefile_directory", "/tmp/saves");
+        assert!(out.contains("video_driver = \"gl\""));
+        assert!(out.contains("savefile_directory = \"/tmp/saves\""));
+        assert!(!out.contains("\"\"\"")); // no triple quotes
+    }
+
+    #[test]
+    fn set_cfg_key_replaces_existing() {
+        let original = "savefile_directory = \"/old\"\nother = \"x\"\n";
+        let out = set_cfg_key(original, "savefile_directory", "/new");
+        assert!(out.contains("savefile_directory = \"/new\""));
+        assert!(!out.contains("/old"));
+        assert!(!out.contains("\"\"\""));
+    }
+
+    #[test]
+    fn is_active_profile_matches_exact_save_dir() -> anyhow::Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let saves_root = tmp.path();
+        let gid = crate::roms::GameId("abc123".into());
+        let prof_name = "MyProfile";
+
+        let active = active_cfg_path(saves_root, &gid);
+        std::fs::create_dir_all(active.parent().unwrap())?;
+        let target_saves = profile_dir(saves_root, &gid, prof_name).join("saves");
+        let text = format!("savefile_directory = \"{}\"\n", target_saves.display());
+        std::fs::write(&active, text)?;
+
+        assert!(is_active_profile(saves_root, &gid, prof_name));
+        assert!(!is_active_profile(saves_root, &gid, "Other"));
+        Ok(())
     }
 }
 

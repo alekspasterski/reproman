@@ -1,8 +1,4 @@
-use profile_core::{
-    profiles::profiles_root,
-    roms::{self, GameId},
-    steam,
-};
+use profile_core::{roms, steam};
 
 struct AppState {
     fullscreen: bool,
@@ -173,7 +169,7 @@ struct RomRowVM {
 }
 
 impl eframe::App for AppState {
-    fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         // Fullscreen toggle
         if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
             self.fullscreen = !self.fullscreen;
@@ -336,7 +332,6 @@ impl eframe::App for AppState {
 
             // Clone paths we need (PathBuf clone is cheap enough here)
             let inst_saves = self.instances[self.selected_idx].saves.clone();
-            let inst_states = self.instances[self.selected_idx].states.clone();
 
             // Clone the profile names so we can mutate self while iterating
             let names: Vec<String> = self.profiles.clone();
@@ -487,7 +482,6 @@ impl eframe::App for AppState {
                 row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
                 if row.button("Refresh Steam").clicked() {self.refresh_integration();}
             });
-            let filter = self.filter.to_lowercase();
             let rows = self.build_rom_rows();
             // list from self.roms (store it in AppState)
             egui::ScrollArea::vertical().show(ui, |ui| {

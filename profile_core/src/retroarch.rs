@@ -90,3 +90,28 @@ pub fn detect_instances() -> Vec<RaInstance> {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parse_cfg_value_basic_and_trim_quotes() {
+        let t = "savefile_directory = \"/tmp/saves\"\nfoo=bar\n";
+        assert_eq!(parse_cfg_value(t, "savefile_directory"), Some("/tmp/saves".into()));
+        assert_eq!(parse_cfg_value(t, "missing"), None);
+    }
+
+    #[test]
+    fn resolve_dir_defaults_and_paths() {
+        let base = std::path::Path::new("/home/user/.config/retroarch");
+        let d = resolve_dir(base, None, "saves");
+        assert!(d.ends_with("saves"));
+
+        let r = resolve_dir(base, Some("relative/custom".into()), "saves");
+        assert!(r.ends_with("relative/custom"));
+
+        let abs = resolve_dir(base, Some("/var/tmp/ra_saves".into()), "saves");
+        assert_eq!(abs.as_path(), std::path::Path::new("/var/tmp/ra_saves"));
+    }
+}

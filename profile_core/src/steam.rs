@@ -29,14 +29,6 @@ pub struct IntegrationStatus {
     pub needs_patch: bool,
 }
 
-pub fn has_correct_appendconfig(
-    sc: &steam_shortcuts_util::shortcut::ShortcutOwned,
-    active_cfg: &std::path::Path,
-) -> bool {
-    let flag = format!(r#"--appendconfig "{}""#, active_cfg.display());
-    sc.launch_options.contains(&flag)
-}
-
 pub fn map_roms_to_shortcuts(
     roms: &[crate::roms::RomEntry],
     instance: &crate::retroarch::RaInstance,
@@ -253,80 +245,6 @@ pub fn shortcut_refers_to_rom(sc: &ssu::shortcut::ShortcutOwned, rom_path: &Path
     combined.contains(rom_s.as_ref())
 }
 
-fn strip_any_appendconfig(opts: &str) -> String {
-    let mut s = opts.to_string();
-    loop {
-        let needle = "--appendconfig";
-        let Some(start) = s.find(needle) else { break; };
-        let mut end = start + needle.len();
-
-        // optional whitespace or '=' between flag and argument
-        while s.as_bytes().get(end).map(|b| b.is_ascii_whitespace()).unwrap_or(false) { end += 1; }
-        if s.as_bytes().get(end) == Some(&b'=') { end += 1; }
-        while s.as_bytes().get(end).map(|b| b.is_ascii_whitespace()).unwrap_or(false) { end += 1; }
-
-        // argument: quoted or bare
-        if s.as_bytes().get(end) == Some(&b'"') {
-            end += 1;
-            while let Some(&c) = s.as_bytes().get(end) {
-                end += 1;
-                if c == b'"' { break; }
-            }
-        } else {
-            while let Some(&c) = s.as_bytes().get(end) {
-                if c.is_ascii_whitespace() { break; }
-                end += 1;
-            }
-        }
-
-        // Remove [start..end] and compact spaces
-        s.replace_range(start..end, "");
-        s = s.split_whitespace().collect::<Vec<_>>().join(" ");
-    }
-    s
-}
-
-pub fn ensure_appendconfig(
-    sc: &mut ssu::shortcut::ShortcutOwned,
-    active_cfg: &std::path::Path,
-) -> bool {
-    let flag = format!(r#"--appendconfig="{}""#, active_cfg.display());
-    let mut opts = sc.launch_options.to_string();
-    opts = strip_flag(&opts, "config");
-    // Idempotent: remove any prior variant first
-    opts = strip_any_appendconfig(&opts);
-
-    // Decide where to insert
-    match detect_ra_shortcut_kind(sc) {
-        Some(RaShotcutKind::Flatpak) => {
-            // Insert right after app id token "org.libretro.RetroArch"
-            let needle = "org.libretro.RetroArch";
-            if let Some(pos) = opts.find(needle) {
-                let insert_at = pos + needle.len();
-                // Ensure a space before/after our flag
-                let (pre, post) = opts.split_at(insert_at);
-                let sep_left = if pre.ends_with(' ') { "" } else { " " };
-                let sep_right = if post.starts_with(' ') { "" } else { " " };
-                opts = format!(r#"{pre}{sep_left}{flag}{sep_right}{post}"#);
-            } else {
-                // Fallback: if app id missing (odd), just prepend like native
-                opts = if opts.trim().is_empty() { flag.clone() } else { format!(r#"{flag} {opts}"#) };
-            }
-        }
-        Some(RaShotcutKind::Native) => {
-            opts = if opts.trim().is_empty() { flag.clone() } else { format!(r#"{flag} {opts}"#) };
-        }
-        None => return false, // not a RetroArch shortcut
-    }
-
-    if opts != sc.launch_options {
-        sc.launch_options = opts.into();
-        true
-    } else {
-        false
-    }
-}
-
 fn has_correct_config(sc: &ssu::shortcut::ShortcutOwned, instance: &crate::retroarch::RaInstance, gid: &crate::roms::GameId) -> bool {
     let cfg = crate::profiles::game_cfg_path(&instance.saves, gid);
     sc.launch_options.contains(&format!(r#"--config="{}""#, cfg.display()))
@@ -358,8 +276,9 @@ pub fn ensure_config_flag_for_rom(
     let flag = format!(r#"--config="{}""#, cfg.display());
     let mut opts = sc.launch_options.to_string();
 
-    // Idempotent: remove any prior variant first
-    opts = strip_any_appendconfig(&opts);
+    // Idempotent: remove any prior variant first (both config and legacy appendconfig)
+    opts = strip_flag(&opts, "config");
+    opts = strip_flag(&opts, "appendconfig");
 
     // Decide where to insert
     match detect_ra_shortcut_kind(sc) {
@@ -389,5 +308,33 @@ pub fn ensure_config_flag_for_rom(
         true
     } else {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn strip_flag_removes_quoted_value() {
+        let opts = r#"--config="/tmp/game.cfg" -L core "/roms/game.nes""#;
+        let out = strip_flag(opts, "config");
+        assert_eq!(out, r#"-L core "/roms/game.nes""#);
+    }
+
+    #[test]
+    fn strip_flag_removes_space_separated_and_equals_and_other_flags() {
+        let opts = r#"--config /tmp/game.cfg --appendconfig="/tmp/old.cfg" -s foo"#;
+        let out1 = strip_flag(opts, "config");
+        assert!(out1.contains("--appendconfig=\"/tmp/old.cfg\""));
+        let out2 = strip_flag(&out1, "appendconfig");
+        assert_eq!(out2, "-s foo");
+    }
+
+    #[test]
+    fn strip_flag_noop_when_missing() {
+        let opts = "-L core \"/roms/game.nes\"";
+        let out = strip_flag(opts, "config");
+        assert_eq!(out, opts);
     }
 }
