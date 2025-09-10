@@ -1,4 +1,4 @@
-use profile_core::{roms, steam};
+pub(crate) use profile_core::{roms, steam};
 
 struct AppState {
     fullscreen: bool,
