@@ -189,6 +189,7 @@ impl eframe::App for AppState {
         });
 
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
+            ui.horizontal(|ui| {
             if ui.button("Scan ROMs").clicked() {
                 let exts = profile_core::roms::common_rom_exts();
                 let roots = profile_core::config::expanded_rom_roots(&self.cfg);
@@ -202,6 +203,8 @@ impl eframe::App for AppState {
                         &rom,
                     ) {
                         self.status_line = format!("Init default failed for {}: {e:#}", rom.label);
+                    } else {
+                        println!("INITIALIZING DEFAULT PROFILE FOR {}", &rom.label);
                     }
                 }
                 self.roms = roms.clone();
@@ -254,6 +257,7 @@ impl eframe::App for AppState {
                 );
                 self.refresh_integration();
             }
+            });
         });
 
         egui::SidePanel::left("left").show(ctx, |ui| {

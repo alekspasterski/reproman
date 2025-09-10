@@ -1,3 +1,8 @@
-- Activate the "Default" profile on init for all ROMs.
-- "ACTIVE" label disappers after Emulator exits
-  NOTE: These two could be connected - maybe "Default is active", but it doesn't show up?
+- ROM directories should persist.
+- No initializing profile dirs for games without shortcuts.
+
+<!-- Local Variables: -->
+<!-- gptel-model: gemini-exp-1206 -->
+<!-- gptel--backend-name: "Gemini" -->
+<!-- gptel--bounds: nil -->
+<!-- End: -->
