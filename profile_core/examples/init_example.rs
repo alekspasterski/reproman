@@ -16,9 +16,15 @@ fn main() -> anyhow::Result<()> {
     let exts = crate::roms::common_rom_exts();
     let roms = crate::roms::scan_roms(&roots, &exts);
 
-    // 4) Ensure defaults + active
+    // 4) Ensure defaults + active ONLY for ROMs that have a Steam shortcut
+    let integration = crate::steam::map_roms_to_shortcuts(&roms, &instance)?;
     for rom in &roms {
-        crate::profiles::ensure_default_and_activate_if_missing(&instance, rom)?;
+        let has_shortcut = integration
+            .get(&rom.id)
+            .map_or(false, |s| !s.hits.is_empty());
+        if has_shortcut {
+            crate::profiles::ensure_default_and_activate_if_missing(&instance, rom)?;
+        }
     }
 
     // 5) Patch Steam (Steam closed; backups created)

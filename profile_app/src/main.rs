@@ -195,20 +195,33 @@ impl eframe::App for AppState {
                 let roots = profile_core::config::expanded_rom_roots(&self.cfg);
                 let roms = profile_core::roms::scan_roms(&roots, &exts);
                 // store roms in self
-                // for each rom: ensure Default and active.cfg (if missing)
+                // Initialize profiles ONLY for ROMs that have a Steam shortcut
                 let inst = &self.instances[self.selected_idx];
-                for rom in &roms {
-                    if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
-                        &inst,
-                        &rom,
-                    ) {
-                        self.status_line = format!("Init default failed for {}: {e:#}", rom.label);
-                    } else {
-                        println!("INITIALIZING DEFAULT PROFILE FOR {}", &rom.label);
+                match profile_core::steam::map_roms_to_shortcuts(&roms, inst) {
+                    Ok(map) => {
+                        self.integration = map.clone();
+                        for rom in &roms {
+                            let has_shortcut = map
+                                .get(&rom.id)
+                                .map_or(false, |s| !s.hits.is_empty());
+                            if has_shortcut {
+                                if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
+                                    &inst,
+                                    &rom,
+                                ) {
+                                    self.status_line = format!(
+                                        "Init default failed for {}: {e:#}",
+                                        rom.label
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        self.status_line = format!("Steam scan failed: {e:#}");
                     }
                 }
                 self.roms = roms.clone();
-                self.refresh_integration();
                 self.status_line = format!("Scanned {} ROMs", roms.len());
             }
             if ui.button("Refresh Steam shortcuts").clicked() {
@@ -231,13 +244,29 @@ impl eframe::App for AppState {
                 let mut total_changed = 0usize;
                 let mut total_missing = 0usize;
 
-                // Ensure defaults + active exist
-                for rom in &self.roms {
-                    if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
-                        &inst,
-                        rom,
-                    ) {
-                        self.status_line = format!("Init default failed for {}: {e:#}", rom.label);
+                // Ensure defaults + active exist ONLY for ROMs that already have a Steam shortcut
+                match profile_core::steam::map_roms_to_shortcuts(&self.roms, inst) {
+                    Ok(map) => {
+                        self.integration = map.clone();
+                        for rom in &self.roms {
+                            let has_shortcut = map
+                                .get(&rom.id)
+                                .map_or(false, |s| !s.hits.is_empty());
+                            if has_shortcut {
+                                if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
+                                    &inst,
+                                    rom,
+                                ) {
+                                    self.status_line = format!(
+                                        "Init default failed for {}: {e:#}",
+                                        rom.label
+                                    );
+                                }
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        self.status_line = format!("Steam scan failed: {e:#}");
                     }
                 }
 
