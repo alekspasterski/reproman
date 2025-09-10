@@ -346,6 +346,7 @@ pub fn is_active_profile(
         for line in text.lines() {
             if let Some(rest) = line.trim_start().strip_prefix(&pref) {
                 let val = rest.trim().trim_matches('"');
+                let val = shellexpand::full(val).to_owned().unwrap_or_default();
                 if val == target {
                     return true;
                 }
