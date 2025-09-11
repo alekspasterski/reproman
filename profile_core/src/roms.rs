@@ -76,3 +76,31 @@ pub fn scan_roms(
     out.sort_by(|a, b| a.label.to_lowercase().cmp(&b.label.to_lowercase()));
     out
 }
+
+pub fn scan_roms_and_init_profiles(
+    cfg: &crate::config::AppConfig,
+    instances: &Vec<crate::retroarch::RaInstance>,
+    selected_idx: &usize,
+) -> anyhow::Result<(Vec<RomEntry>, std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus>)> {
+                let exts = crate::roms::common_rom_exts();
+                let roots = crate::config::expanded_rom_roots(&cfg);
+                let roms = crate::roms::scan_roms(&roots, &exts);
+                // store roms in self
+                // Initialize profiles ONLY for ROMs that have a Steam shortcut
+                let inst = &instances[*selected_idx];
+                let mut integ: std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus> = std::collections::HashMap::new();
+                let map =  crate::steam::map_roms_to_shortcuts(&roms, inst)?;
+                        integ = map.clone();
+                        for rom in &roms {
+                            let has_shortcut = map
+                                .get(&rom.id)
+                                .map_or(false, |s| !s.hits.is_empty());
+                            if has_shortcut {
+                                crate::profiles::ensure_default_and_activate_if_missing(
+                                    &inst,
+                                    &rom,
+                                )?;
+                            }
+                        }
+                Ok((roms, integ))
+}

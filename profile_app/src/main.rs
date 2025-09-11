@@ -69,6 +69,7 @@ impl AppState {
         self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
         self.selected_rom_index = None; // Start from top by default; TODO Persist between sessions?
         self.refresh_profiles_for_selected();
+        self.scan_roms();
         Ok(())
     }
 
@@ -98,6 +99,24 @@ impl AppState {
                 }
             }
         }
+    }
+
+    fn scan_roms(&mut self) {
+        match profile_core::roms::scan_roms_and_init_profiles(
+            &self.cfg,
+            &self.instances,
+            &self.selected_idx) {
+            Ok((r, i)) => {
+                self.roms = r;
+                self.integration = i;
+            }
+            Err(e) => {
+                self.status_line = format!(
+                    "ROM scan and init failed with {e:#}"
+                );
+            }
+        }
+        self.status_line = format!("Scanned {} ROMs", self.roms.len());
     }
 
     fn refresh_integration(&mut self) {
@@ -191,38 +210,9 @@ impl eframe::App for AppState {
         egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
             ui.horizontal(|ui| {
             if ui.button("Scan ROMs").clicked() {
-                let exts = profile_core::roms::common_rom_exts();
-                let roots = profile_core::config::expanded_rom_roots(&self.cfg);
-                let roms = profile_core::roms::scan_roms(&roots, &exts);
                 // store roms in self
                 // Initialize profiles ONLY for ROMs that have a Steam shortcut
-                let inst = &self.instances[self.selected_idx];
-                match profile_core::steam::map_roms_to_shortcuts(&roms, inst) {
-                    Ok(map) => {
-                        self.integration = map.clone();
-                        for rom in &roms {
-                            let has_shortcut = map
-                                .get(&rom.id)
-                                .map_or(false, |s| !s.hits.is_empty());
-                            if has_shortcut {
-                                if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
-                                    &inst,
-                                    &rom,
-                                ) {
-                                    self.status_line = format!(
-                                        "Init default failed for {}: {e:#}",
-                                        rom.label
-                                    );
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        self.status_line = format!("Steam scan failed: {e:#}");
-                    }
-                }
-                self.roms = roms.clone();
-                self.status_line = format!("Scanned {} ROMs", roms.len());
+                self.scan_roms();
             }
             if ui.button("Refresh Steam shortcuts").clicked() {
                 self.refresh_integration();

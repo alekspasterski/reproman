@@ -1,8 +1,7 @@
-- ROM directories should persist.
-- No initializing profile dirs for games without shortcuts.
-
-<!-- Local Variables: -->
-<!-- gptel-model: gemini-exp-1206 -->
-<!-- gptel--backend-name: "Gemini" -->
-<!-- gptel--bounds: nil -->
-<!-- End: -->
+- Add a dialog to add a ROM directory (auto scans most probable dirs)
+- Add controller support
+- Refactor the code so that it makes moew sense/get rid of unused stuff
+- More tests?
+- Redo the UI and theme it (a retro theme).
+- Test the entire thing. Test, test, test.
+- Auto save configuration
