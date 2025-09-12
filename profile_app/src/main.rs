@@ -16,6 +16,8 @@ struct AppState {
     rename_profile_name: String,
     integration: std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
     show_only_shortcuts: bool,
+    show_rom_select_modal: bool,
+    rom_dir_to_add: String,
 }
 
 impl AppState {
@@ -40,6 +42,8 @@ impl AppState {
             rename_profile_name: String::new(),
             integration: std::collections::HashMap::new(),
             show_only_shortcuts: true, // By default show only ROMs with Steam shortcuts
+            show_rom_select_modal: false,
+            rom_dir_to_add: String::new(),
         };
 
         if let Err(e) = s.init_core() {
@@ -188,11 +192,11 @@ struct RomRowVM {
 }
 
 impl eframe::App for AppState {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+    fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         // Fullscreen toggle
-        if ctx.input(|i| i.key_pressed(egui::Key::F11)) {
+        if ctx.input(|i| i.key_pressed(eframe::egui::Key::F11)) {
             self.fullscreen = !self.fullscreen;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Fullscreen(self.fullscreen));
             // Optional: hide window borders when fullscreen:
             // ctx.send_viewport_cmd(egui::ViewportCommand::Decorations(!self.fullscreen));
         }
@@ -318,6 +322,21 @@ impl eframe::App for AppState {
             }
             if ui.button("Add ~/ROM").clicked() {
                 self.cfg.rom_roots.push("~/ROM".into()); // placeholder; later add a folder picker
+                let saves = &self.instances[self.selected_idx].saves;
+                if let Err(e) = profile_core::config::save_app_config(
+                    saves,
+                    self.cfg.clone(),
+                    self.instances[self.selected_idx].kind,
+                ) {
+                    self.status_line = format!("Save failed: {e:#}");
+                } else {
+                    self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
+                    self.status_line = "Config saved".into();
+                }
+            }
+            if ui.button("Add ROM directory").clicked() {
+                self.rom_dir_to_add = "".to_string();
+                self.show_rom_select_modal = true;
             }
             if ui.button("Save config").clicked() {
                 let saves = &self.instances[self.selected_idx].saves;
@@ -561,17 +580,46 @@ impl eframe::App for AppState {
                 ui.label("Select a game to see details.");
             }
         });
+        if self.show_rom_select_modal {
+                egui::Modal::new(egui::Id::new("Modal ROM UI"))
+                    .show(ctx, |ui| {
+                        ui.label("ROM directory to be added:");
+                        ui.horizontal(|ui| {
+                        ui.text_edit_singleline(&mut self.rom_dir_to_add);
+                            if ui.button("Add").clicked() {
+                                let rom_dir_to_add = self.rom_dir_to_add.clone();
+                                self.cfg.rom_roots.push(rom_dir_to_add.into());
+                                let saves = &self.instances[self.selected_idx].saves;
+                                if let Err(e) = profile_core::config::save_app_config(
+                                    saves,
+                                    self.cfg.clone(),
+                                    self.instances[self.selected_idx].kind,
+                                ) {
+                                    self.status_line = format!("Save failed: {e:#}");
+                                } else {
+                                    self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
+                                    self.status_line = "Config saved".into();
+                                }
+                            self.show_rom_select_modal = false;
+                            }
+                        });
+                        ui.add_space(10.0);
+                        if ui.button("Cancel").clicked() {
+                            self.show_rom_select_modal = false;
+                        }
+                    });
+        }
     }
 }
 
 fn main() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_fullscreen(true),
+        viewport: eframe::egui::ViewportBuilder::default().with_fullscreen(true),
         ..Default::default()
     };
     eframe::run_native(
         "Retro Profiles - Picker",
         options,
-        Box::new(|cc| Box::new(AppState::new(cc))),
+        Box::new(|cc| Ok(Box::new(AppState::new(cc)))),
     )
 }

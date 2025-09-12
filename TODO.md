@@ -5,3 +5,4 @@
 - Redo the UI and theme it (a retro theme).
 - Test the entire thing. Test, test, test.
 - Auto save configuration
+- Details panel disapperars if there are too many ROMs
