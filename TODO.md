@@ -1,8 +1,7 @@
-- Add a dialog to add a ROM directory (auto scans most probable dirs)
+- Auto scan most probable ROM dirs
 - Add controller support
-- Refactor the code so that it makes moew sense/get rid of unused stuff
+- Refactor the code so that it makes more sense/get rid of unused stuff
 - More tests?
 - Redo the UI and theme it (a retro theme).
 - Test the entire thing. Test, test, test.
-- Auto save configuration
 - Details panel disapperars if there are too many ROMs

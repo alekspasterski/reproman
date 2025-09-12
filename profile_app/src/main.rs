@@ -1,3 +1,4 @@
+use egui::{FontData, FontDefinitions, FontFamily};
 pub(crate) use profile_core::{roms, steam};
 
 struct AppState {
@@ -18,12 +19,13 @@ struct AppState {
     show_only_shortcuts: bool,
     show_rom_select_modal: bool,
     rom_dir_to_add: String,
+    fonts: FontDefinitions,
 }
 
 impl AppState {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Deck-friendly scale is optional here
-        cc.egui_ctx.set_pixels_per_point(1.25);
+        cc.egui_ctx.set_pixels_per_point(3.0);
 
         let mut s = Self {
             fullscreen: true,
@@ -44,6 +46,7 @@ impl AppState {
             show_only_shortcuts: true, // By default show only ROMs with Steam shortcuts
             show_rom_select_modal: false,
             rom_dir_to_add: String::new(),
+            fonts: FontDefinitions::default(),
         };
 
         if let Err(e) = s.init_core() {
@@ -74,6 +77,19 @@ impl AppState {
         self.selected_rom_index = None; // Start from top by default; TODO Persist between sessions?
         self.refresh_profiles_for_selected();
         self.scan_roms();
+        // Init fonts
+        self.fonts.font_data.insert("pixel_font".to_owned(),
+        std::sync::Arc::new(
+            FontData::from_static(include_bytes!("../data/fs-pixel-sans-unicode-regular.ttf"))
+        ));
+        match self.fonts.families.get_mut(&FontFamily::Proportional) {
+            Some(f) => f.insert(0, "pixel_font".to_owned()),
+            None => self.status_line = "Error occured while processing fonts".into(),
+        }
+        match self.fonts.families.get_mut(&FontFamily::Monospace) {
+            Some(f) => f.insert(0, "pixel_font".to_owned()),
+            None => self.status_line = "Error occured while processing fonts".into(),
+        }
         Ok(())
     }
 
@@ -193,6 +209,7 @@ struct RomRowVM {
 
 impl eframe::App for AppState {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        ctx.set_fonts(self.fonts.clone());
         // Fullscreen toggle
         if ctx.input(|i| i.key_pressed(eframe::egui::Key::F11)) {
             self.fullscreen = !self.fullscreen;
