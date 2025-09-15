@@ -1,4 +1,9 @@
-use egui::{FontData, FontDefinitions, FontFamily};
+mod controller;
+mod navigation;
+
+use controller::GamepadManager;
+use egui::{FontData, FontDefinitions, FontFamily, Key};
+use navigation::NavigationSystem;
 pub(crate) use profile_core::{roms, steam};
 
 enum Screen {
@@ -6,6 +11,14 @@ enum Screen {
     RootsScreen,
     RAInstancesScreen,
     SettingsScreen,
+}
+struct Colorscheme {
+    background_color: egui::Color32,
+    unfocused_button_color: egui::Color32,
+    focused_button_color: egui::Color32,
+    unfocused_button_text_color: egui::Color32,
+    focused_button_text_color: egui::Color32,
+    accent_color: egui::Color32,
 }
 
 struct AppState {
@@ -28,6 +41,10 @@ struct AppState {
     rom_dir_to_add: String,
     fonts: FontDefinitions,
     active_screen: Screen,
+    colors: Colorscheme,
+    nav_system: navigation::NavigationSystem,
+    con_system: Option<controller::GamepadManager>,
+    button_pressed: bool,
 }
 
 impl AppState {
@@ -56,6 +73,20 @@ impl AppState {
             rom_dir_to_add: String::new(),
             fonts: FontDefinitions::default(),
             active_screen: Screen::ProfileScreen,
+            colors: Colorscheme {
+                background_color: egui::Color32::from_rgb(0, 0, 0),
+                unfocused_button_color: egui::Color32::from_rgb(0, 0, 0),
+                focused_button_color: egui::Color32::from_rgb(0xed, 0xb1, 0x83),
+                unfocused_button_text_color: egui::Color32::from_rgb(0xf1, 0x51, 0x52),
+                focused_button_text_color: egui::Color32::from_rgb(0, 0, 0),
+                accent_color: egui::Color32::from_rgb(0xf4, 0xd8, 0xcd),
+            },
+            nav_system: NavigationSystem::new(),
+            con_system: match GamepadManager::new() {
+                Ok(g) => Some(g),
+                Err(_) => None,
+            },
+            button_pressed: false,
         };
 
         if let Err(e) = s.init_core() {
@@ -207,6 +238,7 @@ impl AppState {
         });
         rows
     }
+
 }
 
 struct RomRowVM {
@@ -219,7 +251,110 @@ struct RomRowVM {
 
 impl eframe::App for AppState {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        // Update the GamePad
+        ctx.request_repaint();
+        if let Some(x) = self.con_system.as_mut() {
+//            x.list_gamepads();
+            x.update();
+            if let Some(state) = x.get_active_state() {
+                if state.button_pressed(gilrs::Button::DPadDown) {
+
+                }
+                if state.button_pressed(gilrs::Button::RightTrigger) {
+                    if matches!(self.active_screen, Screen::ProfileScreen) {
+                        self.active_screen = Screen::RootsScreen;
+                    }
+                    else if matches!(self.active_screen, Screen::RootsScreen) {
+                        self.active_screen = Screen::RAInstancesScreen;
+                    }
+                    else if matches!(self.active_screen, Screen::RAInstancesScreen) {
+                        self.active_screen = Screen::SettingsScreen
+                    }
+                    else if matches!(self.active_screen, Screen::SettingsScreen) {
+                        self.active_screen = Screen::ProfileScreen;
+                    }
+                }
+            }
+        }
         ctx.set_fonts(self.fonts.clone());
+        ctx.set_visuals(egui::Visuals {
+            widgets: (egui::style::Widgets {
+                noninteractive: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.background_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                    corner_radius: (egui::CornerRadius::ZERO),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                }),
+                inactive: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.background_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                    corner_radius: (egui::CornerRadius::ZERO),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                }),
+                hovered: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.background_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                    corner_radius: (egui::CornerRadius::ZERO),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                }),
+                active: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.focused_button_color),
+                    weak_bg_fill: (self.colors.focused_button_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                    corner_radius: (egui::CornerRadius::ZERO),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                }),
+                open: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.background_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                    corner_radius: (egui::CornerRadius::ZERO),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        ..Default::default()
+                    }),
+                }),
+            }),
+            window_corner_radius: (egui::CornerRadius::ZERO),
+            window_fill: (self.colors.background_color),
+            panel_fill: (self.colors.background_color),
+            ..Default::default() //            collapsing_header_frame: (),
+        });
         // Fullscreen toggle
         if ctx.input(|i| i.key_pressed(eframe::egui::Key::F11)) {
             self.fullscreen = !self.fullscreen;
@@ -234,14 +369,22 @@ impl eframe::App for AppState {
                     ui[0].vertical_centered(|ui| {
                         if ui
                             .add(
-                                egui::Button::new("PROFILES")
-                                    .frame(true)
-                                    .selected(matches!(self.active_screen, Screen::ProfileScreen))
-                                    .corner_radius(0.0)
-                                    .min_size(egui::Vec2::new(
-                                        ctx.screen_rect().width() / 4.1,
-                                        0.0,
-                                    )),
+                                egui::Button::new(egui::RichText::new("PROFILES").color(
+                                    if matches!(self.active_screen, Screen::ProfileScreen) {
+                                        self.colors.focused_button_text_color
+                                    } else {
+                                        self.colors.unfocused_button_text_color
+                                    },
+                                ))
+                                .frame(true)
+                                .selected(matches!(self.active_screen, Screen::ProfileScreen))
+                                .corner_radius(0.0)
+                                .fill(if matches!(self.active_screen, Screen::ProfileScreen) {
+                                    self.colors.focused_button_color
+                                } else {
+                                    self.colors.unfocused_button_color
+                                })
+                                .min_size(egui::Vec2::new(ctx.screen_rect().width() / 4.1, 0.0)),
                             )
                             .clicked()
                         {
@@ -251,14 +394,22 @@ impl eframe::App for AppState {
                     ui[1].vertical_centered(|ui| {
                         if ui
                             .add(
-                                egui::Button::new("ROM DIRECTORIES")
-                                    .frame(true)
-                                    .selected(matches!(self.active_screen, Screen::RootsScreen))
-                                    .corner_radius(0.0)
-                                    .min_size(egui::Vec2::new(
-                                        ctx.screen_rect().width() / 4.1,
-                                        0.0,
-                                    )),
+                                egui::Button::new(egui::RichText::new("ROM DIRECTORIES").color(
+                                    if matches!(self.active_screen, Screen::RootsScreen) {
+                                        self.colors.focused_button_text_color
+                                    } else {
+                                        self.colors.unfocused_button_text_color
+                                    },
+                                ))
+                                .frame(true)
+                                .selected(matches!(self.active_screen, Screen::RootsScreen))
+                                .corner_radius(0.0)
+                                .fill(if matches!(self.active_screen, Screen::RootsScreen) {
+                                    self.colors.focused_button_color
+                                } else {
+                                    self.colors.unfocused_button_color
+                                })
+                                .min_size(egui::Vec2::new(ctx.screen_rect().width() / 4.1, 0.0)),
                             )
                             .clicked()
                         {
@@ -268,17 +419,24 @@ impl eframe::App for AppState {
                     ui[2].vertical_centered(|ui| {
                         if ui
                             .add(
-                                egui::Button::new("RETROARCH INSTANCES")
-                                    .frame(true)
-                                    .selected(matches!(
-                                        self.active_screen,
-                                        Screen::RAInstancesScreen
-                                    ))
-                                    .corner_radius(0.0)
-                                    .min_size(egui::Vec2::new(
-                                        ctx.screen_rect().width() / 4.1,
-                                        0.0,
-                                    )),
+                                egui::Button::new(
+                                    egui::RichText::new("RETROARCH INSTANCES").color(
+                                        if matches!(self.active_screen, Screen::RAInstancesScreen) {
+                                            self.colors.focused_button_text_color
+                                        } else {
+                                            self.colors.unfocused_button_text_color
+                                        },
+                                    ),
+                                )
+                                .frame(true)
+                                .selected(matches!(self.active_screen, Screen::RAInstancesScreen))
+                                .corner_radius(0.0)
+                                .fill(if matches!(self.active_screen, Screen::RAInstancesScreen) {
+                                    self.colors.focused_button_color
+                                } else {
+                                    self.colors.unfocused_button_color
+                                })
+                                .min_size(egui::Vec2::new(ctx.screen_rect().width() / 4.1, 0.0)),
                             )
                             .clicked()
                         {
@@ -288,14 +446,24 @@ impl eframe::App for AppState {
                     ui[3].vertical_centered(|ui| {
                         if ui
                             .add(
-                                egui::Button::new("SETTINGS & UTILITIES")
-                                    .frame(true)
-                                    .selected(matches!(self.active_screen, Screen::SettingsScreen))
-                                    .corner_radius(0.0)
-                                    .min_size(egui::Vec2::new(
-                                        ctx.screen_rect().width() / 4.1,
-                                        0.0,
-                                    )),
+                                egui::Button::new(
+                                    egui::RichText::new("SETTINGS & UTILITIES").color(
+                                        if matches!(self.active_screen, Screen::SettingsScreen) {
+                                            self.colors.focused_button_text_color
+                                        } else {
+                                            self.colors.unfocused_button_text_color
+                                        },
+                                    ),
+                                )
+                                .frame(true)
+                                .selected(matches!(self.active_screen, Screen::SettingsScreen))
+                                .corner_radius(0.0)
+                                .fill(if matches!(self.active_screen, Screen::SettingsScreen) {
+                                    self.colors.focused_button_color
+                                } else {
+                                    self.colors.unfocused_button_color
+                                })
+                                .min_size(egui::Vec2::new(ctx.screen_rect().width() / 4.1, 0.0)),
                             )
                             .clicked()
                         {
@@ -453,7 +621,7 @@ impl eframe::App for AppState {
         // });
 
         // Profiles Menu
-        if (matches!(self.active_screen, Screen::ProfileScreen)) {
+        if matches!(self.active_screen, Screen::ProfileScreen) {
             egui::SidePanel::right("profiles_panel").show(ctx, |ui| {
                 ui.heading("Profiles");
 
