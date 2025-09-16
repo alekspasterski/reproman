@@ -4,4 +4,6 @@
 - More tests?
 - Redo the UI and theme it (a retro theme).
 - Test the entire thing. Test, test, test.
-- Details panel disapperars if there are too many ROMs
+- Details panel disapperars if there are too many ROMs. Pin it.
+- Turn some nested dialogs into modals. Make sure modals support controller.
+  Modals should be in a separate column, and hijack the focus.

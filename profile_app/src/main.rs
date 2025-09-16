@@ -39,13 +39,15 @@ struct AppState {
     integration: std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
     show_only_shortcuts: bool,
     show_rom_select_modal: bool,
+    show_create_modal: bool,
+    show_rename_modal: bool,
+    show_delete_modal: bool,
     rom_dir_to_add: String,
     fonts: FontDefinitions,
     active_screen: Screen,
     colors: Colorscheme,
     nav_system: navigation::NavigationSystem,
     con_system: Option<controller::GamepadManager>,
-    button_pressed: bool,
     last_screen: Option<Screen>,
 }
 
@@ -72,15 +74,18 @@ impl AppState {
             integration: std::collections::HashMap::new(),
             show_only_shortcuts: true, // By default show only ROMs with Steam shortcuts
             show_rom_select_modal: false,
+            show_create_modal: false,
+            show_rename_modal: false,
+            show_delete_modal: false,
             rom_dir_to_add: String::new(),
             fonts: FontDefinitions::default(),
             active_screen: Screen::ProfileScreen,
             colors: Colorscheme {
                 background_color: egui::Color32::from_rgb(0, 0, 0),
-                unfocused_button_color: egui::Color32::from_rgb(0, 0, 0),
-                focused_button_color: egui::Color32::from_rgb(0xed, 0xb1, 0x83),
+                unfocused_button_color: egui::Color32::from_rgb(30, 30, 30),
+                focused_button_color: egui::Color32::from_rgb(0x50, 0x50, 0x50),
                 unfocused_button_text_color: egui::Color32::from_rgb(0xf1, 0x51, 0x52),
-                focused_button_text_color: egui::Color32::from_rgb(0, 0, 0),
+                focused_button_text_color: egui::Color32::from_rgb(0xa1, 0xb4, 0x91),
                 accent_color: egui::Color32::from_rgb(0xf4, 0xd8, 0xcd),
             },
             nav_system: NavigationSystem::new(),
@@ -88,7 +93,6 @@ impl AppState {
                 Ok(g) => Some(g),
                 Err(_) => None,
             },
-            button_pressed: false,
             last_screen: None,
         };
 
@@ -265,11 +269,16 @@ impl eframe::App for AppState {
         ctx.request_repaint();
         self.nav_system.begin_frame();
         ctx.set_fonts(self.fonts.clone());
-        ctx.set_visuals(egui::Visuals {
+        ctx.set_style(egui::Style {
+            spacing: egui::Spacing {
+                item_spacing: egui::Vec2::from((7.,7.)),
+                ..Default::default()
+            },
+            visuals: egui::Visuals {
             widgets: (egui::style::Widgets {
                 noninteractive: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.background_color),
+                    bg_fill: (self.colors.unfocused_button_color),
+                    weak_bg_fill: (self.colors.unfocused_button_color),
                     bg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
                         ..Default::default()
@@ -282,8 +291,8 @@ impl eframe::App for AppState {
                     }),
                 }),
                 inactive: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.background_color),
+                    bg_fill: (self.colors.unfocused_button_color),
+                    weak_bg_fill: (self.colors.unfocused_button_color),
                     bg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
                         ..Default::default()
@@ -296,8 +305,8 @@ impl eframe::App for AppState {
                     }),
                 }),
                 hovered: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.background_color),
+                    bg_fill: (self.colors.focused_button_color),
+                    weak_bg_fill: (self.colors.focused_button_color),
                     bg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
                         ..Default::default()
@@ -341,7 +350,9 @@ impl eframe::App for AppState {
             window_corner_radius: (egui::CornerRadius::ZERO),
             window_fill: (self.colors.background_color),
             panel_fill: (self.colors.background_color),
-            ..Default::default() //            collapsing_header_frame: (),
+            ..Default::default()
+            },
+            ..Default::default()
         });
         // Fullscreen toggle
         if ctx.input(|i| i.key_pressed(eframe::egui::Key::F11)) {
@@ -495,6 +506,7 @@ impl eframe::App for AppState {
                 // Draw the list without borrowing self.profiles
                 egui::ScrollArea::vertical()
                     .id_salt("profiles_scroll")
+                    .max_width(25.)
                     .show(ui, |ui| {
                         for (i, name) in names.iter().enumerate() {
                             let is_selected = self.selected_profile == Some(i);
@@ -547,96 +559,33 @@ impl eframe::App for AppState {
                     }
                 }
 
-                let cr_create = ui.collapsing("Create new profile", |ui| {
-                    ui.horizontal(|row| {
-                        let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
-                        text_resp.nav(&mut self.nav_system, 3, (names.len() + 1) as u16);
-                        let create_resp = row.button("Create");
-                        create_resp.nav(&mut self.nav_system, 3, (names.len() + 2) as u16);
-                        if create_resp.clicked() {
-                            let name = self.new_profile_name.trim();
-                            if name.is_empty() {
-                                self.status_line = "Enter a profile name.".into();
-                            } else {
-                                match profile_core::profiles::create_profile(
-                                    &inst_saves,
-                                    &rom,
-                                    name,
-                                ) {
-                                    Ok(_pdir) => {
-                                        self.status_line = format!("Created '{}'", name);
-                                        self.new_profile_name.clear();
-                                        self.refresh_profiles_for_selected();
-                                    }
-                                    Err(e) => self.status_line = format!("Create failed: {e:#}"),
-                                }
-                            }
-                        }
-                    });
-                });
-                cr_create.header_response.nav(&mut self.nav_system, 3, (names.len() + 1) as u16 - 1);
+                let cr_create = ui.button("Create new profile");
+                cr_create.nav(&mut self.nav_system, 3, (names.len() + 1) as u16);
+                if cr_create.clicked() {
+                    self.show_create_modal = true;
+                }
 
-                let cr_rename = ui.collapsing("Rename selected", |ui| {
-                    ui.horizontal(|row| {
-                        let text_resp = row.text_edit_singleline(&mut self.rename_profile_name);
-                        text_resp.nav(&mut self.nav_system, 3, (names.len() + 3) as u16);
-                        let rename_resp = row.button("Rename");
-                        rename_resp.nav(&mut self.nav_system, 3, (names.len() + 4) as u16);
-                        if rename_resp.clicked() {
-                            if let Some(i) = self.selected_profile {
-                                let old = &names[i];
-                                let new = self.rename_profile_name.trim();
-                                if new.is_empty() {
-                                    self.status_line = "Enter a new name.".into();
-                                } else {
-                                    match profile_core::profiles::rename_profile(
-                                        &inst_saves,
-                                        &rom.id,
-                                        old,
-                                        new,
-                                    ) {
-                                        Ok(()) => {
-                                            self.status_line =
-                                                format!("Renamed '{}' -> '{}'", old, new);
-                                            self.refresh_profiles_for_selected();
-                                        }
-                                        Err(e) => {
-                                            self.status_line = format!("Rename failed: {e:#}")
-                                        }
-                                    }
-                                }
-                            } else {
-                                self.status_line = "Select a profile first.".into();
-                            }
-                        }
-                    });
-                });
-                cr_rename.header_response.nav(&mut self.nav_system, 3, (names.len() + 3) as u16 - 1);
-
-                let cr_delete = ui.collapsing("Delete selected", |ui| {
-                    let del_resp = ui.button("Move to Trash");
-                    del_resp.nav(&mut self.nav_system, 3, (names.len() + 5) as u16);
-                    if del_resp.clicked() {
-                        if let Some(i) = self.selected_profile {
-                            let name = &names[i];
-                            match profile_core::profiles::delete_profile_safe(
-                                &inst_saves,
-                                &rom.id,
-                                name,
-                            ) {
-                                Ok(()) => {
-                                    self.status_line = format!("Deleted '{}'", name);
-                                    self.refresh_profiles_for_selected();
-                                }
-                                Err(e) => self.status_line = format!("Delete failed: {e:#}"),
-                            }
-                        } else {
-                            self.status_line = "Select a profile first.".into();
-                        }
+                let rename_button = ui.button("Rename selected");
+                rename_button.nav(&mut self.nav_system, 3, (names.len() + 3) as u16);
+                if rename_button.clicked() {
+                    if let Some(i) = self.selected_profile {
+                        // Pre-fill with current name and show modal
+                        self.rename_profile_name = names[i].clone();
+                        self.show_rename_modal = true;
+                    } else {
+                        self.status_line = "Select a profile first.".into();
                     }
-                    ui.label("Profiles are moved to Profiles/_trash for safety.");
-                });
-                cr_delete.header_response.nav(&mut self.nav_system, 3, (names.len() + 5) as u16 - 1);
+                }
+
+                let del_open = ui.button("Delete selected");
+                del_open.nav(&mut self.nav_system, 3, (names.len() + 5) as u16);
+                if del_open.clicked() {
+                    if self.selected_profile.is_some() {
+                        self.show_delete_modal = true;
+                    } else {
+                        self.status_line = "Select a profile first.".into();
+                    }
+                }
 
                 ui.separator();
 
@@ -809,12 +758,13 @@ impl eframe::App for AppState {
         }
         if self.show_rom_select_modal {
             egui::Modal::new(egui::Id::new("Modal ROM UI")).show(ctx, |ui| {
+                self.nav_system.begin_frame();
                 ui.label("ROM directory to be added:");
                 ui.horizontal(|ui| {
                     let text = ui.text_edit_singleline(&mut self.rom_dir_to_add);
-                    text.nav(&mut self.nav_system, 0, 0);
+                    text.nav(&mut self.nav_system, 99, 0);
                     let add = ui.button("Add");
-                    add.nav(&mut self.nav_system, 0, 1);
+                    add.nav(&mut self.nav_system, 100, 0);
                     if add.clicked() {
                         let rom_dir_to_add = self.rom_dir_to_add.clone();
                         self.cfg.rom_roots.push(rom_dir_to_add.into());
@@ -835,15 +785,169 @@ impl eframe::App for AppState {
                 });
                 ui.add_space(10.0);
                 let cancel = ui.button("Cancel");
-                cancel.nav(&mut self.nav_system, 0, 2);
+                cancel.nav(&mut self.nav_system, 99, 1);
                 if cancel.clicked() {
                     self.show_rom_select_modal = false;
                 }
             });
         }
 
+        if self.show_create_modal {
+            egui::Modal::new(egui::Id::new("Modal Create Profile")).show(ctx, |ui| {
+
+                let Some(rom_idx) = self.selected_rom_index else {
+                    self.status_line = "No ROM selected.".into();
+                    self.show_create_modal = false;
+                    return;
+                };
+                let rom = self.roms[rom_idx].clone();
+                self.nav_system.begin_frame();
+                    ui.horizontal(|row| {
+                        let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
+                        text_resp.nav(&mut self.nav_system, 1, 1 as u16);
+                        let create_resp = row.button("Create");
+                        create_resp.nav(&mut self.nav_system, 2, 1 as u16);
+                        if create_resp.clicked() {
+                            let name = self.new_profile_name.trim();
+                            if name.is_empty() {
+                                self.status_line = "Enter a profile name.".into();
+                            } else {
+                                match profile_core::profiles::create_profile(
+                                    &self.instances[self.selected_idx].saves,
+                                    &rom,
+                                    name,
+                                ) {
+                                    Ok(_pdir) => {
+                                        self.status_line = format!("Created '{}'", name);
+                                        self.new_profile_name.clear();
+                                        self.refresh_profiles_for_selected();
+                                    }
+                                    Err(e) => self.status_line = format!("Create failed: {e:#}"),
+                                }
+                                self.show_create_modal = false;
+                            }
+                        }
+                    });
+
+
+            });
+        }
+
+        if self.show_rename_modal {
+            egui::Modal::new(egui::Id::new("Modal Rename Profile")).show(ctx, |ui| {
+                let Some(rom_idx) = self.selected_rom_index else {
+                    self.status_line = "No ROM selected.".into();
+                    self.show_rename_modal = false;
+                    return;
+                };
+                let Some(pi) = self.selected_profile else {
+                    self.status_line = "Select a profile first.".into();
+                    self.show_rename_modal = false;
+                    return;
+                };
+
+                self.nav_system.begin_frame();
+                ui.horizontal(|row| {
+                    let text_resp = row.text_edit_singleline(&mut self.rename_profile_name);
+                    text_resp.nav(&mut self.nav_system, 1, 2 as u16);
+                    let rename_resp = row.button("Rename");
+                    rename_resp.nav(&mut self.nav_system, 2, 2 as u16);
+                    let cancel_resp = row.button("Cancel");
+                    cancel_resp.nav(&mut self.nav_system, 3, 2 as u16);
+                    if cancel_resp.clicked() {
+                        self.show_rename_modal = false;
+                    }
+                    if rename_resp.clicked() {
+                        let new_name = self.rename_profile_name.trim().to_string();
+                        if new_name.is_empty() {
+                            self.status_line = "Enter a new name.".into();
+                        } else {
+                            let old = self.profiles[pi].clone();
+                            match profile_core::profiles::rename_profile(
+                                &self.instances[self.selected_idx].saves,
+                                &self.roms[rom_idx].id,
+                                &old,
+                                &new_name,
+                            ) {
+                                Ok(()) => {
+                                    self.status_line =
+                                        format!("Renamed '{}' -> '{}'", old, new_name);
+                                    self.refresh_profiles_for_selected();
+                                    // Re-select the renamed profile if present
+                                    if let Some(pos) = self
+                                        .profiles
+                                        .iter()
+                                        .position(|n| n == &new_name)
+                                    {
+                                        self.selected_profile = Some(pos);
+                                    }
+                                }
+                                Err(e) => self.status_line = format!("Rename failed: {e:#}"),
+                            }
+                            self.show_rename_modal = false;
+                        }
+                    }
+                });
+            });
+        }
+
+        if self.show_delete_modal {
+            egui::Modal::new(egui::Id::new("Modal Delete Profile")).show(ctx, |ui| {
+                let Some(rom_idx) = self.selected_rom_index else {
+                    self.status_line = "No ROM selected.".into();
+                    self.show_delete_modal = false;
+                    return;
+                };
+                let Some(pi) = self.selected_profile else {
+                    self.status_line = "Select a profile first.".into();
+                    self.show_delete_modal = false;
+                    return;
+                };
+                let inst_saves = self.instances[self.selected_idx].saves.clone();
+                let rom_id = self.roms[rom_idx].id.clone();
+                let prof_name = self.profiles[pi].clone();
+
+                ui.label(format!(
+                    "Are you sure you want to delete '{}'?",
+                    prof_name
+                ));
+                ui.label("Profiles are moved to Profiles/_trash for safety.");
+                ui.add_space(6.0);
+                self.nav_system.begin_frame();
+                ui.horizontal(|row| {
+                    let delete_btn = egui::Button::new("Delete")
+                        .fill(egui::Color32::from_rgb(180, 60, 60));
+                    let delete_resp = row.add(delete_btn);
+                    delete_resp.nav(&mut self.nav_system, 1, 3 as u16);
+                    if delete_resp.clicked() {
+                        match profile_core::profiles::delete_profile_safe(
+                            &inst_saves,
+                            &rom_id,
+                            &prof_name,
+                        ) {
+                            Ok(()) => {
+                                self.status_line = format!("Deleted '{}'", prof_name);
+                                self.show_delete_modal = false;
+                                self.refresh_profiles_for_selected();
+                                self.selected_profile = None;
+                            }
+                            Err(e) => {
+                                self.status_line = format!("Delete failed: {e:#}");
+                                self.show_delete_modal = false;
+                            }
+                        }
+                    }
+                    let cancel = row.button("Cancel");
+                    cancel.nav(&mut self.nav_system, 2, 3 as u16);
+                    if cancel.clicked() {
+                        self.show_delete_modal = false;
+                    }
+                });
+            });
+        }
+
         // Paint focus overlays: bold on focused, faint on others
-        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 2.0 };
+        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
         let faint_color = egui::Color32::from_rgba_unmultiplied(
             self.colors.accent_color.r(),
             self.colors.accent_color.g(),
