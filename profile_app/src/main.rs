@@ -802,32 +802,37 @@ impl eframe::App for AppState {
                 };
                 let rom = self.roms[rom_idx].clone();
                 self.nav_system.begin_frame();
-                    ui.horizontal(|row| {
-                        let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
-                        text_resp.nav(&mut self.nav_system, 1, 1 as u16);
-                        let create_resp = row.button("Create");
-                        create_resp.nav(&mut self.nav_system, 2, 1 as u16);
-                        if create_resp.clicked() {
-                            let name = self.new_profile_name.trim();
-                            if name.is_empty() {
-                                self.status_line = "Enter a profile name.".into();
-                            } else {
-                                match profile_core::profiles::create_profile(
-                                    &self.instances[self.selected_idx].saves,
-                                    &rom,
-                                    name,
-                                ) {
-                                    Ok(_pdir) => {
-                                        self.status_line = format!("Created '{}'", name);
-                                        self.new_profile_name.clear();
-                                        self.refresh_profiles_for_selected();
-                                    }
-                                    Err(e) => self.status_line = format!("Create failed: {e:#}"),
+                ui.horizontal(|row| {
+                    let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
+                    text_resp.nav(&mut self.nav_system, 1, 1 as u16);
+                    let create_resp = row.button("Create");
+                    create_resp.nav(&mut self.nav_system, 2, 1 as u16);
+                    let cancel_resp = row.button("Cancel");
+                    cancel_resp.nav(&mut self.nav_system, 3, 1 as u16);
+                    if cancel_resp.clicked() {
+                        self.show_create_modal = false;
+                    }
+                    if create_resp.clicked() {
+                        let name = self.new_profile_name.trim();
+                        if name.is_empty() {
+                            self.status_line = "Enter a profile name.".into();
+                        } else {
+                            match profile_core::profiles::create_profile(
+                                &self.instances[self.selected_idx].saves,
+                                &rom,
+                                name,
+                            ) {
+                                Ok(_pdir) => {
+                                    self.status_line = format!("Created '{}'", name);
+                                    self.new_profile_name.clear();
+                                    self.refresh_profiles_for_selected();
                                 }
-                                self.show_create_modal = false;
+                                Err(e) => self.status_line = format!("Create failed: {e:#}"),
                             }
+                            self.show_create_modal = false;
                         }
-                    });
+                    }
+                });
 
 
             });
