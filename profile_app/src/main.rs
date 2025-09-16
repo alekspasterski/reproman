@@ -507,7 +507,7 @@ impl eframe::App for AppState {
                             ui.horizontal(|row| {
                                 let resp = row.selectable_label(is_selected, name);
                                 let clicked = resp.clicked();
-                                resp.nav(&mut self.nav_system, 1, i as u16);
+                                resp.nav(&mut self.nav_system, 3, i as u16);
                                 if clicked {
                                     self.selected_profile = Some(i);
                                     self.rename_profile_name = name.clone();
@@ -527,7 +527,7 @@ impl eframe::App for AppState {
 
                 // Actions: no outstanding &self borrows here, so we can mutate freely
                 let set_active_resp = ui.button("Set Active");
-                set_active_resp.nav(&mut self.nav_system, 1, (names.len() + 0) as u16);
+                set_active_resp.nav(&mut self.nav_system, 3, (names.len() + 0) as u16);
                 if set_active_resp.clicked() {
                     if let Some(i) = self.selected_profile {
                         let name = &names[i];
@@ -550,9 +550,9 @@ impl eframe::App for AppState {
                 let cr_create = ui.collapsing("Create new profile", |ui| {
                     ui.horizontal(|row| {
                         let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
-                        text_resp.nav(&mut self.nav_system, 1, (names.len() + 1) as u16);
+                        text_resp.nav(&mut self.nav_system, 3, (names.len() + 1) as u16);
                         let create_resp = row.button("Create");
-                        create_resp.nav(&mut self.nav_system, 1, (names.len() + 2) as u16);
+                        create_resp.nav(&mut self.nav_system, 3, (names.len() + 2) as u16);
                         if create_resp.clicked() {
                             let name = self.new_profile_name.trim();
                             if name.is_empty() {
@@ -574,14 +574,14 @@ impl eframe::App for AppState {
                         }
                     });
                 });
-                cr_create.header_response.nav(&mut self.nav_system, 1, (names.len() + 1) as u16 - 1);
+                cr_create.header_response.nav(&mut self.nav_system, 3, (names.len() + 1) as u16 - 1);
 
                 let cr_rename = ui.collapsing("Rename selected", |ui| {
                     ui.horizontal(|row| {
                         let text_resp = row.text_edit_singleline(&mut self.rename_profile_name);
-                        text_resp.nav(&mut self.nav_system, 1, (names.len() + 3) as u16);
+                        text_resp.nav(&mut self.nav_system, 3, (names.len() + 3) as u16);
                         let rename_resp = row.button("Rename");
-                        rename_resp.nav(&mut self.nav_system, 1, (names.len() + 4) as u16);
+                        rename_resp.nav(&mut self.nav_system, 3, (names.len() + 4) as u16);
                         if rename_resp.clicked() {
                             if let Some(i) = self.selected_profile {
                                 let old = &names[i];
@@ -611,11 +611,11 @@ impl eframe::App for AppState {
                         }
                     });
                 });
-                cr_rename.header_response.nav(&mut self.nav_system, 1, (names.len() + 3) as u16 - 1);
+                cr_rename.header_response.nav(&mut self.nav_system, 3, (names.len() + 3) as u16 - 1);
 
                 let cr_delete = ui.collapsing("Delete selected", |ui| {
                     let del_resp = ui.button("Move to Trash");
-                    del_resp.nav(&mut self.nav_system, 1, (names.len() + 5) as u16);
+                    del_resp.nav(&mut self.nav_system, 3, (names.len() + 5) as u16);
                     if del_resp.clicked() {
                         if let Some(i) = self.selected_profile {
                             let name = &names[i];
@@ -636,7 +636,7 @@ impl eframe::App for AppState {
                     }
                     ui.label("Profiles are moved to Profiles/_trash for safety.");
                 });
-                cr_delete.header_response.nav(&mut self.nav_system, 1, (names.len() + 5) as u16 - 1);
+                cr_delete.header_response.nav(&mut self.nav_system, 3, (names.len() + 5) as u16 - 1);
 
                 ui.separator();
 
@@ -645,7 +645,7 @@ impl eframe::App for AppState {
                     if let Some(pi) = self.selected_profile {
                         let name = &self.profiles[pi];
                         let export_resp = ui.button("Export to backup");
-                        export_resp.nav(&mut self.nav_system, 1, (names.len() + 6) as u16);
+                        export_resp.nav(&mut self.nav_system, 3, (names.len() + 6) as u16);
                         if export_resp.clicked() {
                             match profile_core::profiles::backup_profile(&inst_saves, &rom.id, name)
                             {
@@ -659,7 +659,7 @@ impl eframe::App for AppState {
                         ui.label("Select a profile to export.");
                     }
                 });
-                cr_backup.header_response.nav(&mut self.nav_system, 1, (names.len() + 6) as u16 - 1);
+                cr_backup.header_response.nav(&mut self.nav_system, 3, (names.len() + 6) as u16 - 1);
             });
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Games");
@@ -670,9 +670,9 @@ impl eframe::App for AppState {
                     let filter_resp = row.text_edit_singleline(&mut self.filter);
                     filter_resp.nav(&mut self.nav_system, 0, 0);
                     let chk_resp = row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
-                    chk_resp.nav(&mut self.nav_system, 0, 1);
+                    chk_resp.nav(&mut self.nav_system, 1, 0);
                     let refresh_btn = row.button("Refresh Steam");
-                    refresh_btn.nav(&mut self.nav_system, 0, 2);
+                    refresh_btn.nav(&mut self.nav_system, 2, 0);
                     if refresh_btn.clicked() {
                         self.refresh_integration();
                     }

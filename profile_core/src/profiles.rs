@@ -39,7 +39,7 @@ pub fn ensure_game_cfg(
         let src = instance.base.join("retroarch.cfg");
         std::fs::copy(&src, &dst)?;
         // Ensure that the default profile is loaded
-        println!("Activating Default for {}", &gid.0);
+        //println!("Activating Default for {}", &gid.0);
         let default_dir = profile_dir(&instance.saves, &gid, "Default");
         update_game_cfg_for_profile(&instance, &gid, &default_dir)?;
     }
@@ -72,7 +72,7 @@ pub fn active_cfg_path(
     saves_root: &std::path::Path,
     gid: &crate::roms::GameId,
 ) -> std::path::PathBuf {
-    println!("Checking active cfg path for {}", profiles_root(saves_root).join(&gid.0).join("active.cfg").to_str().unwrap());
+//    println!("Checking active cfg path for {}", profiles_root(saves_root).join(&gid.0).join("active.cfg").to_str().unwrap());
     profiles_root(saves_root).join(&gid.0).join("active.cfg")
 }
 
@@ -123,7 +123,7 @@ screenshot_directory = "{p}"
 }
 
 pub fn has_active_cfg(saves_root: &std::path::Path, gid: &crate::roms::GameId) -> bool {
-    println!("Checking if there is an active cfg for {} {}", &saves_root.to_str().unwrap(), &gid.0);
+//    println!("Checking if there is an active cfg for {} {}", &saves_root.to_str().unwrap(), &gid.0);
     active_cfg_path(saves_root, gid).exists()
 }
 
@@ -183,7 +183,7 @@ pub fn ensure_default_and_activate_if_missing(
     // BUG: Should be checking the contents of the file, not just presence
     if !has_active_cfg(&instance.saves, &rom.id) {
         //activate_profile(&instance.saves, &rom.id, "Default")?;
-        println!("Activating Default for {}", &rom.label);
+//        println!("Activating Default for {}", &rom.label);
         let default_dir = profile_dir(&instance.saves, &rom.id, "Default");
         update_game_cfg_for_profile(&instance, &rom.id, &default_dir)?;
     }
@@ -343,7 +343,7 @@ pub fn is_active_profile(
     profile_name: &str,
 ) -> bool {
     // Parse the savefile_directory key from active.cfg and compare exact path
-    println!("Checking if {} has active profile {}", gid.0, profile_name);
+//    println!("Checking if {} has active profile {}", gid.0, profile_name);
     let active = crate::profiles::active_cfg_path(instance_saves, gid);
     let target = crate::profiles::profile_dir(instance_saves, gid, profile_name)
         .join("saves")
@@ -356,7 +356,7 @@ pub fn is_active_profile(
             if let Some(rest) = line.trim_start().strip_prefix(&pref) {
                 let val = rest.trim().trim_matches('"');
                 let val = shellexpand::full(val).to_owned().unwrap_or_default();
-                println!("Checking if {} is equal to {}", val, target);
+//                println!("Checking if {} is equal to {}", val, target);
                 if val == target {
                     return true;
                 }
