@@ -1,88 +1,233 @@
-#[derive(Clone, Copy)]
-struct NavLinks {
-    up: Option<usize>,
-    down: Option<usize>,
-    left: Option<usize>,
-    right: Option<usize>,
-}
+// Controller-first spatial navigation utilities
 
-impl Default for NavLinks {
-    fn default() -> Self {
-        Self {
-            up: None,
-            down: None,
-            left: None,
-            right: None,
-        }
-    }
-}
-
-struct NavNode {
-    id: egui::Id,
-    links: NavLinks,
-    // Additional navigation metadata
-    is_focusable: bool,
-    priority: u32, // For sorting navigation order
-}
-
-pub struct NavigationSystem {
-    nodes: Vec<NavNode>,
-    current_focus: Option<usize>,
-    focus_history: Vec<usize>,
-}
-
-impl NavigationSystem {
-    pub fn new() -> Self {
-        Self {
-            nodes: Vec::new(),
-            current_focus: None,
-            focus_history: Vec::new(),
-        }
-    }
-
-    pub fn add_node(&mut self, id: egui::Id, is_focusable: bool) -> usize {
-        let index = self.nodes.len();
-        self.nodes.push(NavNode {
-            id,
-            links: NavLinks::default(),
-            is_focusable,
-            priority: 0,
-        });
-        index
-    }
-
-    pub fn link_nodes(&mut self, from: usize, direction: NavDirection, to: usize) {
-        match direction {
-            NavDirection::Up => self.nodes[from].links.up = Some(to),
-            NavDirection::Down => self.nodes[from].links.down = Some(to),
-            NavDirection::Left => self.nodes[from].links.left = Some(to),
-            NavDirection::Right => self.nodes[from].links.right = Some(to),
-        }
-    }
-
-    pub fn navigate(&mut self, direction: NavDirection) -> Option<egui::Id> {
-        let current = self.current_focus?;
-        let links = self.nodes[current].links;
-
-        let next_index = match direction {
-            NavDirection::Up => links.up,
-            NavDirection::Down => links.down,
-            NavDirection::Left => links.left,
-            NavDirection::Right => links.right,
-        }?;
-
-        if self.nodes[next_index].is_focusable {
-            self.current_focus = Some(next_index);
-            Some(self.nodes[next_index].id)
-        } else {
-            None
-        }
-    }
-}
-
-enum NavDirection {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dir {
     Up,
     Down,
     Left,
     Right,
+}
+
+#[derive(Clone, Debug)]
+pub struct NavNode {
+    pub id: egui::Id,
+    pub rect: egui::Rect,
+    pub col: u16,
+    pub row: u16,
+    pub enabled: bool,
+}
+
+pub struct NavigationSystem {
+    nodes: Vec<NavNode>,
+    current: Option<egui::Id>,
+    pending_click: Option<ClickPhase>,
+}
+
+impl NavigationSystem {
+    pub fn new() -> Self {
+        Self { nodes: Vec::new(), current: None, pending_click: None }
+    }
+
+    pub fn begin_frame(&mut self) {
+        self.nodes.clear();
+    }
+
+    /// Emit any pending synthetic input (press/release) before building UI
+    pub fn pump_input(&mut self, ctx: &egui::Context) {
+        if let Some(phase) = self.pending_click.take() {
+            match phase {
+                ClickPhase::Press(pos) => {
+                    ctx.input_mut(|i| {
+                        i.events.push(egui::Event::PointerMoved(pos));
+                        i.events.push(egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed: true,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                    });
+                    // Schedule release next frame
+                    self.pending_click = Some(ClickPhase::Release(pos));
+                    // Also queue an Enter key for keyboard-activatable widgets
+                    ctx.input_mut(|i| {
+                        i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+                    });
+                }
+                ClickPhase::Release(pos) => {
+                    ctx.input_mut(|i| {
+                        i.events.push(egui::Event::PointerButton {
+                            pos,
+                            button: egui::PointerButton::Primary,
+                            pressed: false,
+                            modifiers: egui::Modifiers::NONE,
+                        });
+                        i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
+                    });
+                }
+            }
+        }
+    }
+
+    pub fn register(&mut self, resp: &egui::Response, col: u16, row: u16) {
+        self.nodes.push(NavNode {
+            id: resp.id,
+            rect: resp.rect,
+            col,
+            row,
+            enabled: true, // Treat all registered items as enabled by default
+        });
+
+        if self.current.is_none() && resp.has_focus() {
+            self.current = Some(resp.id);
+        }
+    }
+
+    pub fn ensure_some_focus(&mut self, ctx: &egui::Context) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        // If current points to a node not registered this frame, clear it
+        if let Some(cur) = self.current {
+            let still_valid = self.nodes.iter().any(|n| n.id == cur);
+            if !still_valid {
+                self.current = None;
+            }
+        }
+        if self.current.is_none() {
+            if let Some(first) = self.nodes.iter().find(|n| n.enabled) {
+                self.current = Some(first.id);
+                ctx.memory_mut(|m| m.request_focus(first.id));
+            }
+        }
+    }
+
+    pub fn move_dir(&mut self, ctx: &egui::Context, d: Dir) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let Some(cur_id) = self.current else { return; };
+        let Some(cur_node) = self.nodes.iter().find(|n| n.id == cur_id) else { return; };
+
+        let next = match d {
+            Dir::Up => nearest_in_col(self.nodes.iter(), cur_node.col, cur_node.rect, -1.0),
+            Dir::Down => nearest_in_col(self.nodes.iter(), cur_node.col, cur_node.rect, 1.0),
+            Dir::Left => nearest_in_adjacent_col(self.nodes.iter(), cur_node.col, cur_node.rect, -1),
+            Dir::Right => nearest_in_adjacent_col(self.nodes.iter(), cur_node.col, cur_node.rect, 1),
+        };
+
+        if let Some(next) = next {
+            self.current = Some(next.id);
+            ctx.memory_mut(|m| m.request_focus(next.id));
+        }
+    }
+
+    pub fn request_activate(&mut self) {
+        if let Some(cur) = self.current {
+            if let Some(node) = self.nodes.iter().find(|n| n.id == cur) {
+                let pos = node.rect.center();
+                // Schedule a click press now; it will be emitted at start of next frame
+                self.pending_click = Some(ClickPhase::Press(pos));
+            }
+        }
+    }
+
+    pub fn reset_focus(&mut self) {
+        self.current = None;
+        self.pending_click = None;
+    }
+
+    pub fn back(&self, ctx: &egui::Context) {
+        push_key(ctx, egui::Key::Escape, egui::Modifiers::NONE);
+    }
+
+    /// Paint focus and subtle outlines over all registered nodes.
+    pub fn paint_overlays(
+        &self,
+        ctx: &egui::Context,
+        focused: egui::Stroke,
+        unfocused: egui::Stroke,
+    ) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let painter = ctx.layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            egui::Id::new("controller_focus_overlay"),
+        ));
+        for node in &self.nodes {
+            let stroke = if Some(node.id) == self.current {
+                focused
+            } else {
+                unfocused
+            };
+            if stroke.width > 0.0 && stroke.color.a() > 0 {
+                painter.rect_stroke(
+                    node.rect.expand(2.0),
+                    egui::CornerRadius::ZERO,
+                    stroke,
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+    }
+}
+
+fn push_key(ctx: &egui::Context, key: egui::Key, modifiers: egui::Modifiers) {
+    ctx.input_mut(|i| {
+        i.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers });
+        i.events.push(egui::Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers });
+    });
+}
+
+fn nearest_in_col<'a>(
+    it: impl Iterator<Item = &'a NavNode>,
+    col: u16,
+    cur_rect: egui::Rect,
+    dir: f32, // -1 up, 1 down
+) -> Option<&'a NavNode> {
+    let yc = cur_rect.center().y;
+    it.filter(|n| n.enabled && n.col == col)
+        .filter(|n| {
+            let dy = n.rect.center().y - yc;
+            dy.signum() == dir.signum() && dy.abs() > 0.0
+        })
+        .min_by(|a, b| {
+            let da = (a.rect.center().y - yc).abs();
+            let db = (b.rect.center().y - yc).abs();
+            da.partial_cmp(&db).unwrap()
+        })
+}
+
+fn nearest_in_adjacent_col<'a>(
+    it: impl Iterator<Item = &'a NavNode> + Clone,
+    col: u16,
+    cur_rect: egui::Rect,
+    step: i32, // -1 left, 1 right
+) -> Option<&'a NavNode> {
+    let target_col = (col as i32 + step) as u16;
+    let yc = cur_rect.center().y;
+    it.clone()
+        .filter(|n| n.enabled && n.col == target_col)
+        .min_by(|a, b| {
+            let da = (a.rect.center().y - yc).abs();
+            let db = (b.rect.center().y - yc).abs();
+            da.partial_cmp(&db).unwrap()
+        })
+}
+
+// Small ergonomic helper: register a widget for nav inline
+pub trait NavRegExt {
+    fn nav(&self, nav: &mut NavigationSystem, col: u16, row: u16);
+}
+
+impl NavRegExt for egui::Response {
+    fn nav(&self, nav: &mut NavigationSystem, col: u16, row: u16) {
+        nav.register(self, col, row);
+    }
+}
+
+#[derive(Clone, Copy)]
+enum ClickPhase {
+    Press(egui::Pos2),
+    Release(egui::Pos2),
 }

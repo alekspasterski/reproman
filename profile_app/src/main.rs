@@ -1,11 +1,12 @@
 mod controller;
 mod navigation;
 
-use controller::GamepadManager;
+use controller::{Action as PadAction, GamepadManager};
 use egui::{FontData, FontDefinitions, FontFamily, Key};
-use navigation::NavigationSystem;
+use navigation::{Dir, NavRegExt, NavigationSystem};
 pub(crate) use profile_core::{roms, steam};
 
+#[derive(Copy, Clone, PartialEq)]
 enum Screen {
     ProfileScreen,
     RootsScreen,
@@ -45,6 +46,7 @@ struct AppState {
     nav_system: navigation::NavigationSystem,
     con_system: Option<controller::GamepadManager>,
     button_pressed: bool,
+    last_screen: Option<Screen>,
 }
 
 impl AppState {
@@ -87,6 +89,7 @@ impl AppState {
                 Err(_) => None,
             },
             button_pressed: false,
+            last_screen: None,
         };
 
         if let Err(e) = s.init_core() {
@@ -251,31 +254,16 @@ struct RomRowVM {
 
 impl eframe::App for AppState {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
-        // Update the GamePad
-        ctx.request_repaint();
-        if let Some(x) = self.con_system.as_mut() {
-//            x.list_gamepads();
-            x.update();
-            if let Some(state) = x.get_active_state() {
-                if state.button_pressed(gilrs::Button::DPadDown) {
-
-                }
-                if state.button_pressed(gilrs::Button::RightTrigger) {
-                    if matches!(self.active_screen, Screen::ProfileScreen) {
-                        self.active_screen = Screen::RootsScreen;
-                    }
-                    else if matches!(self.active_screen, Screen::RootsScreen) {
-                        self.active_screen = Screen::RAInstancesScreen;
-                    }
-                    else if matches!(self.active_screen, Screen::RAInstancesScreen) {
-                        self.active_screen = Screen::SettingsScreen
-                    }
-                    else if matches!(self.active_screen, Screen::SettingsScreen) {
-                        self.active_screen = Screen::ProfileScreen;
-                    }
-                }
-            }
+        // Reset focus if screen changed
+        if self.last_screen != Some(self.active_screen) {
+            self.nav_system.reset_focus();
+            self.last_screen = Some(self.active_screen);
         }
+        // Pump any pending synthetic inputs (click press/release) before building UI
+        self.nav_system.pump_input(ctx);
+        // repaint every frame to process controller repeats
+        ctx.request_repaint();
+        self.nav_system.begin_frame();
         ctx.set_fonts(self.fonts.clone());
         ctx.set_visuals(egui::Visuals {
             widgets: (egui::style::Widgets {
@@ -478,148 +466,6 @@ impl eframe::App for AppState {
             ui.label(&self.status_line);
         });
 
-        // egui::TopBottomPanel::top("toolbar").show(ctx, |ui| {
-        //     ui.horizontal(|ui| {
-        //     if ui.button("Scan ROMs").clicked() {
-        //         // store roms in self
-        //         // Initialize profiles ONLY for ROMs that have a Steam shortcut
-        //         self.scan_roms();
-        //     }
-        //     if ui.button("Refresh Steam shortcuts").clicked() {
-        //         self.refresh_integration();
-        //         // Clear selection if it filters out current selection
-        //         if self.show_only_shortcuts {
-        //             if let Some(i) = self.selected_rom_index {
-        //                 if let Some(rom) = self.roms.get(i) {
-        //                     if !self.integration.contains_key(&rom.id) {
-        //                         self.selected_rom_index = None;
-        //                     }
-        //                 }
-        //             }
-        //         }
-        //     }
-        //     if ui.button("Patch Steam shortcuts").clicked() {
-        //         // Suggest closing Steam
-        //         let inst = &self.instances[self.selected_idx];
-        //         let vdfs = profile_core::steam::find_shortcuts_files();
-        //         let mut total_changed = 0usize;
-        //         let mut total_missing = 0usize;
-
-        //         // Ensure defaults + active exist ONLY for ROMs that already have a Steam shortcut
-        //         match profile_core::steam::map_roms_to_shortcuts(&self.roms, inst) {
-        //             Ok(map) => {
-        //                 self.integration = map.clone();
-        //                 for rom in &self.roms {
-        //                     let has_shortcut = map
-        //                         .get(&rom.id)
-        //                         .map_or(false, |s| !s.hits.is_empty());
-        //                     if has_shortcut {
-        //                         if let Err(e) = profile_core::profiles::ensure_default_and_activate_if_missing(
-        //                             &inst,
-        //                             rom,
-        //                         ) {
-        //                             self.status_line = format!(
-        //                                 "Init default failed for {}: {e:#}",
-        //                                 rom.label
-        //                             );
-        //                         }
-        //                     }
-        //                 }
-        //             }
-        //             Err(e) => {
-        //                 self.status_line = format!("Steam scan failed: {e:#}");
-        //             }
-        //         }
-
-        //         for vdf in vdfs {
-        //             match profile_core::steam::patch_shortcuts_for_roms(&vdf, &self.roms, inst) {
-        //                 Ok(rep) => {
-        //                     total_changed += rep.changed;
-        //                     total_missing += rep.missing_roms.len();
-        //                 }
-        //                 Err(e) => {
-        //                     self.status_line = format!("Patch failed for {}: {e:#}", vdf.display())
-        //                 }
-        //             }
-        //         }
-        //         self.status_line = format!(
-        //             "Patched {total_changed} entries; {total_missing} ROMs have no Steam shortcut"
-        //         );
-        //         self.refresh_integration();
-        //     }
-        //     });
-        // });
-
-        // egui::SidePanel::left("left").show(ctx, |ui| {
-        //     ui.heading("RetroArch instance");
-        //     for (i, inst) in self.instances.iter().enumerate() {
-        //         let label = match inst.kind {
-        //             profile_core::retroarch::RaKind::Native => "Native",
-        //             _ => "Flatpak",
-        //         };
-        //         if ui
-        //             .selectable_label(
-        //                 i == self.selected_idx,
-        //                 format!("{label}: {}", inst.base.display()),
-        //             )
-        //             .clicked()
-        //         {
-        //             self.selected_idx = i;
-        //             // reload cfg for this instance
-        //             let saves = &self.instances[self.selected_idx].saves;
-        //             self.cfg = profile_core::config::load_app_config(saves).unwrap_or_default();
-        //             self.cfg.instance_kind = self.instances[self.selected_idx].kind;
-        //             self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
-        //         }
-        //     }
-
-        //     ui.separator();
-        //     ui.heading("ROM roots");
-        //     let mut to_remove: Option<usize> = None;
-        //     for (idx, root) in self.cfg.rom_roots.iter().enumerate() {
-        //         ui.horizontal(|row| {
-        //             row.label(root);
-        //             if row.button("Remove").clicked() {
-        //                 to_remove = Some(idx);
-        //             }
-        //         });
-        //     }
-        //     if let Some(idx) = to_remove {
-        //         self.cfg.rom_roots.remove(idx);
-        //     }
-        //     if ui.button("Add ~/ROM").clicked() {
-        //         self.cfg.rom_roots.push("~/ROM".into()); // placeholder; later add a folder picker
-        //         let saves = &self.instances[self.selected_idx].saves;
-        //         if let Err(e) = profile_core::config::save_app_config(
-        //             saves,
-        //             self.cfg.clone(),
-        //             self.instances[self.selected_idx].kind,
-        //         ) {
-        //             self.status_line = format!("Save failed: {e:#}");
-        //         } else {
-        //             self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
-        //             self.status_line = "Config saved".into();
-        //         }
-        //     }
-        //     if ui.button("Add ROM directory").clicked() {
-        //         self.rom_dir_to_add = "".to_string();
-        //         self.show_rom_select_modal = true;
-        //     }
-        //     if ui.button("Save config").clicked() {
-        //         let saves = &self.instances[self.selected_idx].saves;
-        //         if let Err(e) = profile_core::config::save_app_config(
-        //             saves,
-        //             self.cfg.clone(),
-        //             self.instances[self.selected_idx].kind,
-        //         ) {
-        //             self.status_line = format!("Save failed: {e:#}");
-        //         } else {
-        //             self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
-        //             self.status_line = "Config saved".into();
-        //         }
-        //     }
-        // });
-
         // Profiles Menu
         if matches!(self.active_screen, Screen::ProfileScreen) {
             egui::SidePanel::right("profiles_panel").show(ctx, |ui| {
@@ -659,7 +505,10 @@ impl eframe::App for AppState {
                             );
 
                             ui.horizontal(|row| {
-                                if row.selectable_label(is_selected, name).clicked() {
+                                let resp = row.selectable_label(is_selected, name);
+                                let clicked = resp.clicked();
+                                resp.nav(&mut self.nav_system, 1, i as u16);
+                                if clicked {
                                     self.selected_profile = Some(i);
                                     self.rename_profile_name = name.clone();
                                 }
@@ -677,7 +526,9 @@ impl eframe::App for AppState {
                 ui.separator();
 
                 // Actions: no outstanding &self borrows here, so we can mutate freely
-                if ui.button("Set Active").clicked() {
+                let set_active_resp = ui.button("Set Active");
+                set_active_resp.nav(&mut self.nav_system, 1, (names.len() + 0) as u16);
+                if set_active_resp.clicked() {
                     if let Some(i) = self.selected_profile {
                         let name = &names[i];
                         if let Err(e) = profile_core::profiles::activate_profile(
@@ -696,10 +547,13 @@ impl eframe::App for AppState {
                     }
                 }
 
-                ui.collapsing("Create new profile", |ui| {
+                let cr_create = ui.collapsing("Create new profile", |ui| {
                     ui.horizontal(|row| {
-                        row.text_edit_singleline(&mut self.new_profile_name);
-                        if row.button("Create").clicked() {
+                        let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
+                        text_resp.nav(&mut self.nav_system, 1, (names.len() + 1) as u16);
+                        let create_resp = row.button("Create");
+                        create_resp.nav(&mut self.nav_system, 1, (names.len() + 2) as u16);
+                        if create_resp.clicked() {
                             let name = self.new_profile_name.trim();
                             if name.is_empty() {
                                 self.status_line = "Enter a profile name.".into();
@@ -720,11 +574,15 @@ impl eframe::App for AppState {
                         }
                     });
                 });
+                cr_create.header_response.nav(&mut self.nav_system, 1, (names.len() + 1) as u16 - 1);
 
-                ui.collapsing("Rename selected", |ui| {
+                let cr_rename = ui.collapsing("Rename selected", |ui| {
                     ui.horizontal(|row| {
-                        row.text_edit_singleline(&mut self.rename_profile_name);
-                        if row.button("Rename").clicked() {
+                        let text_resp = row.text_edit_singleline(&mut self.rename_profile_name);
+                        text_resp.nav(&mut self.nav_system, 1, (names.len() + 3) as u16);
+                        let rename_resp = row.button("Rename");
+                        rename_resp.nav(&mut self.nav_system, 1, (names.len() + 4) as u16);
+                        if rename_resp.clicked() {
                             if let Some(i) = self.selected_profile {
                                 let old = &names[i];
                                 let new = self.rename_profile_name.trim();
@@ -753,9 +611,12 @@ impl eframe::App for AppState {
                         }
                     });
                 });
+                cr_rename.header_response.nav(&mut self.nav_system, 1, (names.len() + 3) as u16 - 1);
 
-                ui.collapsing("Delete selected", |ui| {
-                    if ui.button("Move to Trash").clicked() {
+                let cr_delete = ui.collapsing("Delete selected", |ui| {
+                    let del_resp = ui.button("Move to Trash");
+                    del_resp.nav(&mut self.nav_system, 1, (names.len() + 5) as u16);
+                    if del_resp.clicked() {
                         if let Some(i) = self.selected_profile {
                             let name = &names[i];
                             match profile_core::profiles::delete_profile_safe(
@@ -775,14 +636,17 @@ impl eframe::App for AppState {
                     }
                     ui.label("Profiles are moved to Profiles/_trash for safety.");
                 });
+                cr_delete.header_response.nav(&mut self.nav_system, 1, (names.len() + 5) as u16 - 1);
 
                 ui.separator();
 
                 // Backup/Export selected
-                ui.collapsing("Backup/Export", |ui| {
+                let cr_backup = ui.collapsing("Backup/Export", |ui| {
                     if let Some(pi) = self.selected_profile {
                         let name = &self.profiles[pi];
-                        if ui.button("Export to backup").clicked() {
+                        let export_resp = ui.button("Export to backup");
+                        export_resp.nav(&mut self.nav_system, 1, (names.len() + 6) as u16);
+                        if export_resp.clicked() {
                             match profile_core::profiles::backup_profile(&inst_saves, &rom.id, name)
                             {
                                 Ok(path) => {
@@ -795,6 +659,7 @@ impl eframe::App for AppState {
                         ui.label("Select a profile to export.");
                     }
                 });
+                cr_backup.header_response.nav(&mut self.nav_system, 1, (names.len() + 6) as u16 - 1);
             });
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Games");
@@ -802,9 +667,13 @@ impl eframe::App for AppState {
                 // Optional search
                 ui.horizontal(|row| {
                     row.label("Filter:");
-                    row.text_edit_singleline(&mut self.filter);
-                    row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
-                    if row.button("Refresh Steam").clicked() {
+                    let filter_resp = row.text_edit_singleline(&mut self.filter);
+                    filter_resp.nav(&mut self.nav_system, 0, 0);
+                    let chk_resp = row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
+                    chk_resp.nav(&mut self.nav_system, 0, 1);
+                    let refresh_btn = row.button("Refresh Steam");
+                    refresh_btn.nav(&mut self.nav_system, 0, 2);
+                    if refresh_btn.clicked() {
                         self.refresh_integration();
                     }
                 });
@@ -814,7 +683,8 @@ impl eframe::App for AppState {
                     // record intent only (don’t mutate `self` here)
                     let mut clicked_idx: Option<usize> = None;
 
-                    for r in &rows {
+                    let rom_row_base: u16 = 10;
+                    for (vis_row, r) in rows.iter().enumerate() {
                         let selected = self.selected_rom_index == Some(r.index);
 
                         // Draw each row
@@ -838,7 +708,10 @@ impl eframe::App for AppState {
                                             .monospace(),
                                     );
                                 }
-                                resp.clicked()
+                                let clicked = resp.clicked();
+                                // Register for controller nav in column 0 (offset rows to avoid clashes with header controls)
+                                resp.nav(&mut self.nav_system, 0, rom_row_base + vis_row as u16);
+                                clicked
                             })
                             .inner;
                         if clicked {
@@ -879,12 +752,18 @@ impl eframe::App for AppState {
                     ui.heading("ROM Directories");
                 });
                 ui.separator();
-                if ui.button("Add ROM directory").clicked() {}
+                let add_btn = ui.button("Add ROM directory");
+                add_btn.nav(&mut self.nav_system, 0, 0);
+                if add_btn.clicked() {
+                    self.show_rom_select_modal = true;
+                }
                 let mut to_remove: Option<usize> = None;
                 for (idx, root) in self.cfg.rom_roots.iter().enumerate() {
                     ui.horizontal(|row| {
                         row.label(root);
-                        if row.button("Remove").clicked() {
+                        let rem = row.button("Remove");
+                        rem.nav(&mut self.nav_system, 0, (idx + 1) as u16);
+                        if rem.clicked() {
                             to_remove = Some(idx);
                         }
                     });
@@ -903,13 +782,14 @@ impl eframe::App for AppState {
                         profile_core::retroarch::RaKind::Native => "Native",
                         _ => "Flatpak",
                     };
-                    if ui
+                    let resp = ui
                         .selectable_label(
                             i == self.selected_idx,
                             format!("{label}: {}", inst.base.display()),
-                        )
-                        .clicked()
-                    {
+                        );
+                    let clicked = resp.clicked();
+                    let _ = resp.nav(&mut self.nav_system, 0, i as u16);
+                    if clicked {
                         self.selected_idx = i;
                         // reload cfg for this instance
                         let saves = &self.instances[self.selected_idx].saves;
@@ -931,8 +811,11 @@ impl eframe::App for AppState {
             egui::Modal::new(egui::Id::new("Modal ROM UI")).show(ctx, |ui| {
                 ui.label("ROM directory to be added:");
                 ui.horizontal(|ui| {
-                    ui.text_edit_singleline(&mut self.rom_dir_to_add);
-                    if ui.button("Add").clicked() {
+                    let text = ui.text_edit_singleline(&mut self.rom_dir_to_add);
+                    text.nav(&mut self.nav_system, 0, 0);
+                    let add = ui.button("Add");
+                    add.nav(&mut self.nav_system, 0, 1);
+                    if add.clicked() {
                         let rom_dir_to_add = self.rom_dir_to_add.clone();
                         self.cfg.rom_roots.push(rom_dir_to_add.into());
                         let saves = &self.instances[self.selected_idx].saves;
@@ -951,11 +834,59 @@ impl eframe::App for AppState {
                     }
                 });
                 ui.add_space(10.0);
-                if ui.button("Cancel").clicked() {
+                let cancel = ui.button("Cancel");
+                cancel.nav(&mut self.nav_system, 0, 2);
+                if cancel.clicked() {
                     self.show_rom_select_modal = false;
                 }
             });
         }
+
+        // Paint focus overlays: bold on focused, faint on others
+        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 2.0 };
+        let faint_color = egui::Color32::from_rgba_unmultiplied(
+            self.colors.accent_color.r(),
+            self.colors.accent_color.g(),
+            self.colors.accent_color.b(),
+            40,
+        );
+        let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
+        self.nav_system.paint_overlays(ctx, focused_stroke, unfocused_stroke);
+
+        // After UI build, ensure focus exists and process gamepad actions
+        self.nav_system.ensure_some_focus(ctx);
+        if let Some(gp) = self.con_system.as_mut() {
+            for a in gp.take_actions() {
+                match a {
+                    PadAction::Up => self.nav_system.move_dir(ctx, Dir::Up),
+                    PadAction::Down => self.nav_system.move_dir(ctx, Dir::Down),
+                    PadAction::Left => self.nav_system.move_dir(ctx, Dir::Left),
+                    PadAction::Right => self.nav_system.move_dir(ctx, Dir::Right),
+                    PadAction::Activate => self.nav_system.request_activate(),
+                    PadAction::Back => self.nav_system.back(ctx),
+                    PadAction::NextTab => self.active_screen = next_screen(self.active_screen),
+                    PadAction::PrevTab => self.active_screen = prev_screen(self.active_screen),
+                }
+            }
+        }
+    }
+}
+
+fn next_screen(s: Screen) -> Screen {
+    match s {
+        Screen::ProfileScreen => Screen::RootsScreen,
+        Screen::RootsScreen => Screen::RAInstancesScreen,
+        Screen::RAInstancesScreen => Screen::SettingsScreen,
+        Screen::SettingsScreen => Screen::ProfileScreen,
+    }
+}
+
+fn prev_screen(s: Screen) -> Screen {
+    match s {
+        Screen::ProfileScreen => Screen::SettingsScreen,
+        Screen::RootsScreen => Screen::ProfileScreen,
+        Screen::RAInstancesScreen => Screen::RootsScreen,
+        Screen::SettingsScreen => Screen::RAInstancesScreen,
     }
 }
 
