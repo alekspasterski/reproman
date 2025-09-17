@@ -479,7 +479,7 @@ impl eframe::App for AppState {
 
         // Profiles Menu
         if matches!(self.active_screen, Screen::ProfileScreen) {
-            egui::SidePanel::right("profiles_panel").show(ctx, |ui| {
+            egui::SidePanel::right("profiles_panel").resizable(false).show(ctx, |ui| {
                 ui.heading("Profiles");
 
                 // Safely resolve selection, then take owned copies (no &self borrows kept)
