@@ -7,3 +7,4 @@
 - Details panel disapperars if there are too many ROMs. Pin it.
 - Turn some nested dialogs into modals. Make sure modals support controller.
   Modals should be in a separate column, and hijack the focus.
+- Make the checkmark in Show Only Steam shortcuts visible

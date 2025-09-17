@@ -278,72 +278,72 @@ impl eframe::App for AppState {
             widgets: (egui::style::Widgets {
                 noninteractive: (egui::style::WidgetVisuals {
                     bg_fill: (self.colors.unfocused_button_color),
-                    weak_bg_fill: (self.colors.unfocused_button_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
-                    }),
-                    corner_radius: (egui::CornerRadius::ZERO),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
-                    }),
-                }),
-                inactive: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.unfocused_button_color),
-                    weak_bg_fill: (self.colors.unfocused_button_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
-                    }),
-                    corner_radius: (egui::CornerRadius::ZERO),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
-                    }),
-                }),
-                hovered: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.focused_button_color),
                     weak_bg_fill: (self.colors.focused_button_color),
                     bg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
-                        ..Default::default()
+                        width: 1.,
                     }),
-                    corner_radius: (egui::CornerRadius::ZERO),
+                    corner_radius: (egui::CornerRadius::same(0)),
                     expansion: 0.0,
                     fg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
-                        ..Default::default()
+                        width: 1.,
+                    }),
+                }),
+                inactive: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.background_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 0.,
+                    }),
+                    corner_radius: (egui::CornerRadius::same(0)),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 1.,
+                    }),
+                }),
+                hovered: (egui::style::WidgetVisuals {
+                    bg_fill: (self.colors.background_color),
+                    weak_bg_fill: (self.colors.focused_button_color),
+                    bg_stroke: (egui::Stroke {
+                        color: self.colors.background_color,
+                        width: 0.,
+                    }),
+                    corner_radius: (egui::CornerRadius::same(0)),
+                    expansion: 0.0,
+                    fg_stroke: (egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 1.,
                     }),
                 }),
                 active: (egui::style::WidgetVisuals {
                     bg_fill: (self.colors.focused_button_color),
                     weak_bg_fill: (self.colors.focused_button_color),
                     bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
+                        color: self.colors.background_color,
+                        width: 0.,
                     }),
-                    corner_radius: (egui::CornerRadius::ZERO),
+                    corner_radius: (egui::CornerRadius::same(0)),
                     expansion: 0.0,
                     fg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
-                        ..Default::default()
+                        width: 1.,
                     }),
                 }),
                 open: (egui::style::WidgetVisuals {
                     bg_fill: (self.colors.background_color),
                     weak_bg_fill: (self.colors.background_color),
                     bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        ..Default::default()
+                        color: self.colors.background_color,
+                        width: 0.,
                     }),
-                    corner_radius: (egui::CornerRadius::ZERO),
+                    corner_radius: (egui::CornerRadius::same(0)),
                     expansion: 0.0,
                     fg_stroke: (egui::Stroke {
                         color: self.colors.accent_color,
-                        ..Default::default()
+                        width: 1.,
                     }),
                 }),
             }),
