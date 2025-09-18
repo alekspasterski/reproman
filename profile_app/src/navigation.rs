@@ -121,6 +121,12 @@ impl NavigationSystem {
         }
     }
 
+    /// Returns the currently focused navigation node (if any) for this frame.
+    pub fn current_node(&self) -> Option<NavNode> {
+        let cur_id = self.current?;
+        self.nodes.iter().find(|n| n.id == cur_id).cloned()
+    }
+
     pub fn request_activate(&mut self) {
         if let Some(cur) = self.current {
             if let Some(node) = self.nodes.iter().find(|n| n.id == cur) {

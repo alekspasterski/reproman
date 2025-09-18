@@ -698,6 +698,17 @@ impl eframe::App for AppState {
                         self.selected_rom_index = Some(i);
                         self.refresh_profiles_for_selected();
                     }
+
+                    // Ensure the currently focused game row stays visible when navigating with controller
+                    if let Some(node) = self.nav_system.current_node() {
+                        // Only auto-scroll for the games list (column 0, rows at/after rom_row_base)
+                        if node.col == 0 && node.row >= rom_row_base {
+                            let viewport = ui.clip_rect();
+                            if !viewport.contains_rect(node.rect) {
+                                ui.scroll_to_rect(node.rect, None);
+                            }
+                        }
+                    }
                 });
 
                 // Details moved to dedicated bottom panel with fixed size
