@@ -8,6 +8,8 @@
 - The Details section of the UI needs to be somehow made into a panel
   and modified so it can me collapsed.
 - BUG: Cannot scroll the Central Panel with the controller. Just goes off screen.
-- Disable the analog stick on the controller - it shouldn't be doing anything.
 - Turn some nested dialogs into modals. Make sure modals support controller.
   Modals should be in a separate column, and hijack the focus.
+- New idea: Switching between columns in the profiles screen should be done with A/B
+  buttons on the controller. No need to stick that stuff into column 4 and
+  force the user to navigate with d-pad.
