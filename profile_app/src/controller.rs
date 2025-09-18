@@ -92,18 +92,18 @@ impl GamepadManager {
                     state.buttons.insert(b, false);
                     self.hold.note_released(b);
                 }
-                E::AxisChanged(Axis::LeftStickY, v, _) => {
-                    self.active_gamepad = Some(id);
-                    state.axes.insert(Axis::LeftStickY, v);
-                    if v < -0.6 { out.push(Action::Up); }
-                    if v > 0.6 { out.push(Action::Down); }
-                }
-                E::AxisChanged(Axis::LeftStickX, v, _) => {
-                    self.active_gamepad = Some(id);
-                    state.axes.insert(Axis::LeftStickX, v);
-                    if v < -0.6 { out.push(Action::Left); }
-                    if v > 0.6 { out.push(Action::Right); }
-                }
+                // E::AxisChanged(Axis::LeftStickY, v, _) => {
+                //     self.active_gamepad = Some(id);
+                //     state.axes.insert(Axis::LeftStickY, v);
+                //     if v < -0.6 { out.push(Action::Up); }
+                //     if v > 0.6 { out.push(Action::Down); }
+                // }
+                // E::AxisChanged(Axis::LeftStickX, v, _) => {
+                //     self.active_gamepad = Some(id);
+                //     state.axes.insert(Axis::LeftStickX, v);
+                //     if v < -0.6 { out.push(Action::Left); }
+                //     if v > 0.6 { out.push(Action::Right); }
+                // }
                 E::Connected => {
                     println!("Gamepad connected: {}", self.gilrs.gamepad(id).name());
                 }
