@@ -485,7 +485,7 @@ impl eframe::App for AppState {
             // Bottom fixed-size panel for selected ROM details
             egui::TopBottomPanel::bottom("rom_details_panel")
                 .resizable(false)
-                .exact_height(ROM_DETAILS_PANEL_HEIGHT)
+                .max_height(ROM_DETAILS_PANEL_HEIGHT)
                 .show_separator_line(true)
                 .show(ctx, |ui| {
                     // Safely read the selection
