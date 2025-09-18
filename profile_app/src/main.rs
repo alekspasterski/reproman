@@ -6,6 +6,9 @@ use egui::{FontData, FontDefinitions, FontFamily, Key};
 use navigation::{Dir, NavRegExt, NavigationSystem};
 pub(crate) use profile_core::{roms, steam};
 
+// Fixed height (in points) for the ROM details panel on the Profile screen
+const ROM_DETAILS_PANEL_HEIGHT: f32 = 140.0;
+
 #[derive(Copy, Clone, PartialEq)]
 enum Screen {
     ProfileScreen,
@@ -479,6 +482,28 @@ impl eframe::App for AppState {
 
         // Profiles Menu
         if matches!(self.active_screen, Screen::ProfileScreen) {
+            // Bottom fixed-size panel for selected ROM details
+            egui::TopBottomPanel::bottom("rom_details_panel")
+                .resizable(false)
+                .exact_height(ROM_DETAILS_PANEL_HEIGHT)
+                .show_separator_line(true)
+                .show(ctx, |ui| {
+                    // Safely read the selection
+                    if let Some(idx) = self.selected_rom_index {
+                        if let Some(rom) = self.roms.get(idx) {
+                            ui.heading("Details");
+                            ui.label(format!("Title: {}", rom.label));
+                            ui.label(format!("Path: {}", rom.content_path.display()));
+                        } else {
+                            // Selection became invalid (e.g. after rescan). Clear it.
+                            ui.label("No valid selection.");
+                        }
+                    } else {
+                        ui.heading("Details");
+                        ui.label("Select a game to see details.");
+                    }
+                });
+
             egui::SidePanel::right("profiles_panel").resizable(false).show(ctx, |ui| {
                 ui.heading("Profiles");
 
@@ -675,22 +700,7 @@ impl eframe::App for AppState {
                     }
                 });
 
-                ui.separator();
-
-                // Safely read the selection
-                if let Some(idx) = self.selected_rom_index {
-                    if let Some(rom) = self.roms.get(idx) {
-                        ui.heading("Details");
-                        ui.label(format!("Title: {}", rom.label));
-                        ui.label(format!("Path: {}", rom.content_path.display()));
-                        // TODO Place per-ROM actions here (Set active, Backup, etc.)
-                    } else {
-                        // Selection became invalid (e.g. after rescan). Clear it.
-                        self.selected_rom_index = None;
-                    }
-                } else {
-                    ui.label("Select a game to see details.");
-                }
+                // Details moved to dedicated bottom panel with fixed size
             });
         }
 
