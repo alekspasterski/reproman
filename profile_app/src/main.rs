@@ -1100,6 +1100,9 @@ impl eframe::App for AppState {
                                     } else {
                                         self.nav_system.focus_first_in_col(ctx, ROM_LIST_COL);
                                     }
+                                    // Hide the profiles side panel by clearing selection
+                                    self.selected_rom_index = None;
+                                    self.selected_profile = None;
                                     continue;
                                 }
                             }
