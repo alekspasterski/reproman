@@ -3,6 +3,7 @@ mod navigation;
 
 use controller::{Action as PadAction, GamepadManager};
 use egui::{FontData, FontDefinitions, FontFamily, Key};
+use egui::{FontId, TextStyle};
 use navigation::{Dir, NavRegExt, NavigationSystem};
 pub(crate) use profile_core::{roms, steam};
 
@@ -84,12 +85,16 @@ impl AppState {
             fonts: FontDefinitions::default(),
             active_screen: Screen::ProfileScreen,
             colors: Colorscheme {
-                background_color: egui::Color32::from_rgb(0, 0, 0),
-                unfocused_button_color: egui::Color32::from_rgb(30, 30, 30),
-                focused_button_color: egui::Color32::from_rgb(0x50, 0x50, 0x50),
-                unfocused_button_text_color: egui::Color32::from_rgb(0xf1, 0x51, 0x52),
-                focused_button_text_color: egui::Color32::from_rgb(0xa1, 0xb4, 0x91),
-                accent_color: egui::Color32::from_rgb(0xf4, 0xd8, 0xcd),
+                // OLED-optimized retro palette
+                // - True black background to reduce power and increase contrast
+                // - Neon accents for retro vibe
+                // - Low-alpha fills to avoid large bright areas
+                background_color: egui::Color32::from_rgb(0x00, 0x00, 0x00),          // pure black
+                unfocused_button_color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 0), // transparent (outline-only)
+                focused_button_color: egui::Color32::from_rgba_unmultiplied(0x00, 0xFF, 0x99, 22), // soft neon green glow
+                unfocused_button_text_color: egui::Color32::from_rgb(0x00, 0xE5, 0xFF),   // cyan
+                focused_button_text_color: egui::Color32::from_rgb(0x39, 0xFF, 0x14),     // neon green
+                accent_color: egui::Color32::from_rgb(0x00, 0xFF, 0x99),                  // minty green
             },
             nav_system: NavigationSystem::new(),
             con_system: match GamepadManager::new() {
@@ -272,91 +277,97 @@ impl eframe::App for AppState {
         ctx.request_repaint();
         self.nav_system.begin_frame();
         ctx.set_fonts(self.fonts.clone());
-        ctx.set_style(egui::Style {
+        // Global style and visuals: OLED retro theme
+        let mut style = egui::Style {
             spacing: egui::Spacing {
-                item_spacing: egui::Vec2::from((7.,7.)),
+                item_spacing: egui::Vec2::from((7.0, 7.0)),
                 ..Default::default()
             },
             visuals: egui::Visuals {
-            widgets: (egui::style::Widgets {
-                noninteractive: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.unfocused_button_color),
-                    weak_bg_fill: (self.colors.focused_button_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                    corner_radius: (egui::CornerRadius::same(0)),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                }),
-                inactive: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.background_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 0.,
-                    }),
-                    corner_radius: (egui::CornerRadius::same(0)),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                }),
-                hovered: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.focused_button_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.background_color,
-                        width: 0.,
-                    }),
-                    corner_radius: (egui::CornerRadius::same(0)),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                }),
-                active: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.focused_button_color),
-                    weak_bg_fill: (self.colors.focused_button_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.background_color,
-                        width: 0.,
-                    }),
-                    corner_radius: (egui::CornerRadius::same(0)),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                }),
-                open: (egui::style::WidgetVisuals {
-                    bg_fill: (self.colors.background_color),
-                    weak_bg_fill: (self.colors.background_color),
-                    bg_stroke: (egui::Stroke {
-                        color: self.colors.background_color,
-                        width: 0.,
-                    }),
-                    corner_radius: (egui::CornerRadius::same(0)),
-                    expansion: 0.0,
-                    fg_stroke: (egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.,
-                    }),
-                }),
-            }),
-            window_corner_radius: (egui::CornerRadius::ZERO),
-            window_fill: (self.colors.background_color),
-            panel_fill: (self.colors.background_color),
-            ..Default::default()
+                dark_mode: true,
+                override_text_color: Some(egui::Color32::from_rgb(170, 240, 210)), // soft greenish text
+                hyperlink_color: self.colors.accent_color,
+                faint_bg_color: egui::Color32::from_rgb(10, 10, 10),
+                extreme_bg_color: self.colors.background_color,
+                widgets: egui::style::Widgets {
+                    noninteractive: egui::style::WidgetVisuals {
+                        bg_fill: self.colors.unfocused_button_color,
+                        weak_bg_fill: self.colors.focused_button_color,
+                        bg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        corner_radius: egui::CornerRadius::same(0),
+                        expansion: 0.0,
+                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    },
+                    inactive: egui::style::WidgetVisuals {
+                        bg_fill: self.colors.background_color,
+                        weak_bg_fill: self.colors.background_color,
+                        bg_stroke: egui::Stroke { color: self.colors.accent_color, width: 0.0 },
+                        corner_radius: egui::CornerRadius::same(0),
+                        expansion: 0.0,
+                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    },
+                    hovered: egui::style::WidgetVisuals {
+                        bg_fill: self.colors.background_color,
+                        weak_bg_fill: self.colors.focused_button_color,
+                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        corner_radius: egui::CornerRadius::same(0),
+                        expansion: 0.0,
+                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    },
+                    active: egui::style::WidgetVisuals {
+                        bg_fill: self.colors.focused_button_color,
+                        weak_bg_fill: self.colors.focused_button_color,
+                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        corner_radius: egui::CornerRadius::same(0),
+                        expansion: 0.0,
+                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    },
+                    open: egui::style::WidgetVisuals {
+                        bg_fill: self.colors.background_color,
+                        weak_bg_fill: self.colors.background_color,
+                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        corner_radius: egui::CornerRadius::same(0),
+                        expansion: 0.0,
+                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    },
+                },
+                selection: egui::style::Selection {
+                    bg_fill: egui::Color32::from_rgba_unmultiplied(0x00, 0xFF, 0x99, 60),
+                    stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                },
+                window_corner_radius: egui::CornerRadius::ZERO,
+                window_fill: self.colors.background_color,
+                panel_fill: self.colors.background_color,
+                ..Default::default()
             },
             ..Default::default()
-        });
+        };
+
+        // Retro-friendly text sizes (scaled by pixels_per_point above)
+        style.text_styles.insert(TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional));
+        style.text_styles.insert(TextStyle::Body, FontId::new(18.0, FontFamily::Proportional));
+        style.text_styles.insert(TextStyle::Button, FontId::new(18.0, FontFamily::Proportional));
+        style.text_styles.insert(TextStyle::Monospace, FontId::new(18.0, FontFamily::Monospace));
+        style.text_styles.insert(TextStyle::Small, FontId::new(14.0, FontFamily::Proportional));
+
+        ctx.set_style(style);
+
+        // Subtle scanline background for retro feel (very low alpha for OLED)
+        {
+            let painter = ctx.layer_painter(egui::LayerId::background());
+            let rect = ctx.screen_rect();
+            let color = egui::Color32::from_rgba_unmultiplied(0x00, 0xFF, 0x99, 10); // faint mint
+            let stroke = egui::Stroke::new(1.0, color);
+            let mut y = rect.top();
+            let step = 3.0; // points (scaled by pixels_per_point)
+            while y < rect.bottom() {
+                painter.line_segment([
+                    egui::pos2(rect.left(), y),
+                    egui::pos2(rect.right(), y),
+                ], stroke);
+                y += step;
+            }
+        }
         // Fullscreen toggle
         if ctx.input(|i| i.key_pressed(eframe::egui::Key::F11)) {
             self.fullscreen = !self.fullscreen;
