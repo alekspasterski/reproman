@@ -593,23 +593,14 @@ impl eframe::App for AppState {
                             });
                         }
 
-                        // Paint overlays clipped to this profiles scroll area
-                        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
-                        let faint_color = egui::Color32::from_rgba_unmultiplied(
-                            self.colors.accent_color.r(),
-                            self.colors.accent_color.g(),
-                            self.colors.accent_color.b(),
-                            40,
-                        );
-                        let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
-                        self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                        // (Overlays for this area are now painted once at the panel level)
                     });
 
                 ui.separator();
 
                 // Actions: no outstanding &self borrows here, so we can mutate freely
                 let set_active_resp = ui.button("Set Active");
-                set_active_resp.nav(&mut self.nav_system, 3, (names.len() + 0) as u16);
+                set_active_resp.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 0) as u16);
                 if set_active_resp.clicked() {
                     if let Some(i) = self.selected_profile {
                         let name = &names[i];
@@ -630,7 +621,7 @@ impl eframe::App for AppState {
                 }
 
                 let cr_create = ui.button("Create new profile");
-                cr_create.nav(&mut self.nav_system, 3, (names.len() + 1) as u16);
+                cr_create.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 1) as u16);
                 if cr_create.clicked() {
                     self.show_create_modal = true;
                 }
@@ -682,7 +673,18 @@ impl eframe::App for AppState {
 
                 // Update desired width based on content this frame (animate in subsequent frames)
                 self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
-                // Outlines for this panel are painted within each ScrollArea to respect clipping
+                // Paint navigation outlines for this side panel (clipped to panel)
+                {
+                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                    let faint_color = egui::Color32::from_rgba_unmultiplied(
+                        self.colors.accent_color.r(),
+                        self.colors.accent_color.g(),
+                        self.colors.accent_color.b(),
+                        40,
+                    );
+                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
+                    self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                }
             });
             }
             egui::CentralPanel::default().show(ctx, |ui| {
