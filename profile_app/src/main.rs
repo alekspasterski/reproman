@@ -61,6 +61,11 @@ struct AppState {
     pending_focus_right_panel: bool,
     profiles_target_width: f32,
     profiles_width: f32,
+    // Shared animation state for side + bottom panels
+    panels_anim_from: f32,
+    panels_anim_to: f32,
+    panels_anim_start: f64,
+    panels_anim_duration: f32,
 }
 
 impl AppState {
@@ -114,6 +119,10 @@ impl AppState {
             pending_focus_right_panel: false,
             profiles_target_width: 300.0,
             profiles_width: 0.0,
+            panels_anim_from: 0.0,
+            panels_anim_to: 0.0,
+            panels_anim_start: 0.0,
+            panels_anim_duration: 0.30, // slowed by ~20%
         };
 
         if let Err(e) = s.init_core() {
@@ -160,6 +169,28 @@ impl AppState {
             None => self.status_line = "Error occured while processing fonts".into(),
         }
         Ok(())
+    }
+
+    // Compute a shared animation progress [0..1] for panels based on selection visibility.
+    fn panels_anim_t(&mut self, ctx: &eframe::egui::Context, visible: bool) -> f32 {
+        let target = if visible { 1.0 } else { 0.0 };
+        // Start a new animation if target changed
+        if (target - self.panels_anim_to).abs() > f32::EPSILON {
+            // Current t becomes the new from
+            let now_t = self.current_panels_t(ctx);
+            self.panels_anim_from = now_t;
+            self.panels_anim_to = target;
+            self.panels_anim_start = ctx.input(|i| i.time);
+        }
+        self.current_panels_t(ctx)
+    }
+
+    fn current_panels_t(&self, ctx: &eframe::egui::Context) -> f32 {
+        let now = ctx.input(|i| i.time);
+        let dt = ((now - self.panels_anim_start) as f32 / self.panels_anim_duration).clamp(0.0, 1.0);
+        // Smoothstep easing for a pleasant slide
+        let u = dt * dt * (3.0 - 2.0 * dt);
+        self.panels_anim_from + (self.panels_anim_to - self.panels_anim_from) * u
     }
 
     fn refresh_profiles_for_selected(&mut self) {
@@ -505,37 +536,35 @@ impl eframe::App for AppState {
 
         // Profiles Menu
         if matches!(self.active_screen, Screen::ProfileScreen) {
-            // Bottom fixed-size panel for selected ROM details
-            egui::TopBottomPanel::bottom("rom_details_panel")
-                .resizable(false)
-                .max_height(ROM_DETAILS_PANEL_HEIGHT)
-                .show_separator_line(true)
-                .show(ctx, |ui| {
-                    // Safely read the selection
-                    if let Some(idx) = self.selected_rom_index {
-                        if let Some(rom) = self.roms.get(idx) {
-                            ui.heading("Details");
-                            ui.label(format!("Title: {}", rom.label));
-                            ui.label(format!("Path: {}", rom.content_path.display()));
-                        } else {
-                            // Selection became invalid (e.g. after rescan). Clear it.
-                            ui.label("No valid selection.");
+            // Shared animation progress for side + bottom panels (slower by ~20%)
+            let panel_visible = self.selected_rom_index.is_some();
+            let shared_t = self.panels_anim_t(ctx, panel_visible);
+
+            // Bottom panel: animated height
+            let details_h = ROM_DETAILS_PANEL_HEIGHT * shared_t;
+            if details_h > 1.0 {
+                egui::TopBottomPanel::bottom("rom_details_panel")
+                    .resizable(false)
+                    .max_height(details_h)
+                    .show_separator_line(true)
+                    .show(ctx, |ui| {
+                        if let Some(idx) = self.selected_rom_index {
+                            if let Some(rom) = self.roms.get(idx) {
+                                ui.heading("Details");
+                                ui.label(format!("Title: {}", rom.label));
+                                ui.label(format!("Path: {}", rom.content_path.display()));
+                            }
                         }
-                    } else {
-                        ui.heading("Details");
-                        ui.label("Select a game to see details.");
-                    }
-                });
+                    });
+            }
 
             // Slide-in profiles panel: visible only when a ROM is selected; width animates
-            let panel_visible = self.selected_rom_index.is_some();
-            let slide_t = ctx.animate_bool(egui::Id::new("profiles_panel_visible"), panel_visible);
             // Smooth width towards the content-driven target
             let min_w = 260.0f32;
             let max_w = 520.0f32;
             let desired = self.profiles_target_width.clamp(min_w, max_w);
             self.profiles_width = self.profiles_width + (desired - self.profiles_width) * 0.2;
-            let panel_w = self.profiles_width * slide_t;
+            let panel_w = self.profiles_width * shared_t;
 
             if panel_w > 1.0 {
             egui::SidePanel::right("profiles_panel").resizable(false).min_width(panel_w).max_width(panel_w).show(ctx, |ui| {
