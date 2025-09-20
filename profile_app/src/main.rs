@@ -59,6 +59,8 @@ struct AppState {
     last_screen: Option<Screen>,
     last_rom_row: Option<u16>,
     pending_focus_right_panel: bool,
+    profiles_target_width: f32,
+    profiles_width: f32,
 }
 
 impl AppState {
@@ -110,6 +112,8 @@ impl AppState {
             last_screen: None,
             last_rom_row: None,
             pending_focus_right_panel: false,
+            profiles_target_width: 300.0,
+            profiles_width: 0.0,
         };
 
         if let Err(e) = s.init_core() {
@@ -523,7 +527,18 @@ impl eframe::App for AppState {
                     }
                 });
 
-            egui::SidePanel::right("profiles_panel").resizable(false).show(ctx, |ui| {
+            // Slide-in profiles panel: visible only when a ROM is selected; width animates
+            let panel_visible = self.selected_rom_index.is_some();
+            let slide_t = ctx.animate_bool(egui::Id::new("profiles_panel_visible"), panel_visible);
+            // Smooth width towards the content-driven target
+            let min_w = 260.0f32;
+            let max_w = 520.0f32;
+            let desired = self.profiles_target_width.clamp(min_w, max_w);
+            self.profiles_width = self.profiles_width + (desired - self.profiles_width) * 0.2;
+            let panel_w = self.profiles_width * slide_t;
+
+            if panel_w > 1.0 {
+            egui::SidePanel::right("profiles_panel").resizable(false).min_width(panel_w).max_width(panel_w).show(ctx, |ui| {
                 ui.heading("Profiles");
 
                 // Safely resolve selection, then take owned copies (no &self borrows kept)
@@ -665,8 +680,11 @@ impl eframe::App for AppState {
                 });
                 cr_backup.header_response.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 6) as u16 - 1);
 
+                // Update desired width based on content this frame (animate in subsequent frames)
+                self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
                 // Outlines for this panel are painted within each ScrollArea to respect clipping
             });
+            }
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Games");
 
