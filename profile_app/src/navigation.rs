@@ -16,6 +16,7 @@ pub struct NavNode {
     pub col: u16,
     pub row: u16,
     pub enabled: bool,
+    pub kind: NodeKind,
 }
 
 pub struct NavigationSystem {
@@ -36,11 +37,15 @@ impl NavigationSystem {
     /// Emit any pending synthetic input (press/release) before building UI
     pub fn pump_input(&mut self, ctx: &egui::Context) {
         if let Some(phase) = self.pending_click.take() {
-            // Emit a full click (press+release) in one pass of pump_input so
-            // non-ROM widgets (checkboxes, buttons) react immediately next frame.
+            // Emit a full click (press+release) in one pass of pump_input.
             let pos = match phase {
                 ClickPhase::Press(p) | ClickPhase::Release(p) => p,
             };
+            let kind = self
+                .current
+                .and_then(|id| self.nodes.iter().find(|n| n.id == id))
+                .map(|n| n.kind)
+                .unwrap_or(NodeKind::Generic);
             ctx.input_mut(|i| {
                 i.events.push(egui::Event::PointerMoved(pos));
                 i.events.push(egui::Event::PointerButton {
@@ -55,6 +60,10 @@ impl NavigationSystem {
                     pressed: false,
                     modifiers: egui::Modifiers::NONE,
                 });
+                if matches!(kind, NodeKind::Generic) {
+                    i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+                    i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
+                }
             });
         }
     }
@@ -67,6 +76,23 @@ impl NavigationSystem {
             col,
             row,
             enabled: true, // Treat all registered items as enabled by default
+            kind: NodeKind::Generic,
+        });
+
+        if self.current.is_none() && resp.has_focus() {
+            self.current = Some(resp.id);
+        }
+    }
+
+    pub fn register_text(&mut self, resp: &egui::Response, col: u16, row: u16) {
+        self.nodes.push(NavNode {
+            id: resp.id,
+            rect: resp.rect,
+            layer: resp.layer_id,
+            col,
+            row,
+            enabled: true,
+            kind: NodeKind::TextInput,
         });
 
         if self.current.is_none() && resp.has_focus() {
@@ -271,11 +297,15 @@ fn nearest_in_adjacent_col<'a>(
 // Small ergonomic helper: register a widget for nav inline
 pub trait NavRegExt {
     fn nav(&self, nav: &mut NavigationSystem, col: u16, row: u16);
+    fn nav_text(&self, nav: &mut NavigationSystem, col: u16, row: u16);
 }
 
 impl NavRegExt for egui::Response {
     fn nav(&self, nav: &mut NavigationSystem, col: u16, row: u16) {
         nav.register(self, col, row);
+    }
+    fn nav_text(&self, nav: &mut NavigationSystem, col: u16, row: u16) {
+        nav.register_text(self, col, row);
     }
 }
 
@@ -283,4 +313,10 @@ impl NavRegExt for egui::Response {
 enum ClickPhase {
     Press(egui::Pos2),
     Release(egui::Pos2),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NodeKind {
+    Generic,
+    TextInput,
 }

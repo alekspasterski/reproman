@@ -692,7 +692,7 @@ impl eframe::App for AppState {
                 ui.horizontal(|row| {
                     row.label("Filter:");
                     let filter_resp = row.text_edit_singleline(&mut self.filter);
-                    filter_resp.nav(&mut self.nav_system, ROM_LIST_COL, 0);
+                    filter_resp.nav_text(&mut self.nav_system, ROM_LIST_COL, 0);
                     let chk_resp = row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
                     chk_resp.nav(&mut self.nav_system, 1, 0);
                     let refresh_btn = row.button("Refresh Steam");
