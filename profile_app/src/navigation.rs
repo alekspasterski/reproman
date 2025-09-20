@@ -12,6 +12,7 @@ pub enum Dir {
 pub struct NavNode {
     pub id: egui::Id,
     pub rect: egui::Rect,
+    pub layer: egui::LayerId,
     pub col: u16,
     pub row: u16,
     pub enabled: bool,
@@ -48,10 +49,6 @@ impl NavigationSystem {
                     });
                     // Schedule release next frame
                     self.pending_click = Some(ClickPhase::Release(pos));
-                    // Also queue an Enter key for keyboard-activatable widgets
-                    ctx.input_mut(|i| {
-                        i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
-                    });
                 }
                 ClickPhase::Release(pos) => {
                     ctx.input_mut(|i| {
@@ -61,7 +58,6 @@ impl NavigationSystem {
                             pressed: false,
                             modifiers: egui::Modifiers::NONE,
                         });
-                        i.events.push(egui::Event::Key { key: egui::Key::Enter, physical_key: None, pressed: false, repeat: false, modifiers: egui::Modifiers::NONE });
                     });
                 }
             }
@@ -72,6 +68,7 @@ impl NavigationSystem {
         self.nodes.push(NavNode {
             id: resp.id,
             rect: resp.rect,
+            layer: resp.layer_id,
             col,
             row,
             enabled: true, // Treat all registered items as enabled by default
@@ -127,6 +124,31 @@ impl NavigationSystem {
         self.nodes.iter().find(|n| n.id == cur_id).cloned()
     }
 
+    /// Focus the first enabled node in a given column.
+    pub fn focus_first_in_col(&mut self, ctx: &egui::Context, col: u16) {
+        if let Some(first) = self
+            .nodes
+            .iter()
+            .filter(|n| n.enabled && n.col == col)
+            .min_by_key(|n| n.row)
+            .cloned()
+        {
+            self.current = Some(first.id);
+            ctx.memory_mut(|m| m.request_focus(first.id));
+        }
+    }
+
+    /// Focus the node with the exact (col, row) if present.
+    /// Returns true if focus was set, false if not found.
+    pub fn focus_exact(&mut self, ctx: &egui::Context, col: u16, row: u16) -> bool {
+        if let Some(n) = self.nodes.iter().find(|n| n.enabled && n.col == col && n.row == row) {
+            self.current = Some(n.id);
+            ctx.memory_mut(|m| m.request_focus(n.id));
+            return true;
+        }
+        false
+    }
+
     pub fn request_activate(&mut self) {
         if let Some(cur) = self.current {
             if let Some(node) = self.nodes.iter().find(|n| n.id == cur) {
@@ -156,16 +178,46 @@ impl NavigationSystem {
         if self.nodes.is_empty() {
             return;
         }
-        let painter = ctx.layer_painter(egui::LayerId::new(
-            egui::Order::Foreground,
-            egui::Id::new("controller_focus_overlay"),
-        ));
+        // Paint each node on its own layer, so outlines respect panel stacking
         for node in &self.nodes {
             let stroke = if Some(node.id) == self.current {
                 focused
             } else {
                 unfocused
             };
+            if stroke.width > 0.0 && stroke.color.a() > 0 {
+                let painter = ctx.layer_painter(node.layer);
+                painter.rect_stroke(
+                    node.rect.expand(2.0),
+                    egui::CornerRadius::ZERO,
+                    stroke,
+                    egui::StrokeKind::Outside,
+                );
+            }
+        }
+    }
+
+    /// Paint outlines only for widgets that belong to the given `ui` (layer and clip of the ui).
+    pub fn paint_overlays_in_ui(
+        &self,
+        ui: &egui::Ui,
+        focused: egui::Stroke,
+        unfocused: egui::Stroke,
+    ) {
+        if self.nodes.is_empty() {
+            return;
+        }
+        let layer = ui.layer_id();
+        let painter = ui.painter();
+        let clip = ui.clip_rect();
+        for node in &self.nodes {
+            if node.layer != layer {
+                continue;
+            }
+            if !clip.intersects(node.rect) {
+                continue; // outside this ui's clip area (e.g., scrolled out)
+            }
+            let stroke = if Some(node.id) == self.current { focused } else { unfocused };
             if stroke.width > 0.0 && stroke.color.a() > 0 {
                 painter.rect_stroke(
                     node.rect.expand(2.0),

@@ -9,6 +9,10 @@ pub(crate) use profile_core::{roms, steam};
 
 // Fixed height (in points) for the ROM details panel on the Profile screen
 const ROM_DETAILS_PANEL_HEIGHT: f32 = 140.0;
+// Navigation layout constants
+const ROM_LIST_COL: u16 = 0;
+const RIGHT_PANEL_COL: u16 = 3;
+const ROM_LIST_ROW_BASE: u16 = 10; // offset to separate header controls from ROM rows
 
 #[derive(Copy, Clone, PartialEq)]
 enum Screen {
@@ -53,6 +57,8 @@ struct AppState {
     nav_system: navigation::NavigationSystem,
     con_system: Option<controller::GamepadManager>,
     last_screen: Option<Screen>,
+    last_rom_row: Option<u16>,
+    pending_focus_right_panel: bool,
 }
 
 impl AppState {
@@ -102,6 +108,8 @@ impl AppState {
                 Err(_) => None,
             },
             last_screen: None,
+            last_rom_row: None,
+            pending_focus_right_panel: false,
         };
 
         if let Err(e) = s.init_core() {
@@ -569,6 +577,17 @@ impl eframe::App for AppState {
                                 }
                             });
                         }
+
+                        // Paint overlays clipped to this profiles scroll area
+                        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                        let faint_color = egui::Color32::from_rgba_unmultiplied(
+                            self.colors.accent_color.r(),
+                            self.colors.accent_color.g(),
+                            self.colors.accent_color.b(),
+                            40,
+                        );
+                        let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
+                        self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
                     });
 
                 ui.separator();
@@ -602,7 +621,7 @@ impl eframe::App for AppState {
                 }
 
                 let rename_button = ui.button("Rename selected");
-                rename_button.nav(&mut self.nav_system, 3, (names.len() + 3) as u16);
+                rename_button.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 3) as u16);
                 if rename_button.clicked() {
                     if let Some(i) = self.selected_profile {
                         // Pre-fill with current name and show modal
@@ -614,7 +633,7 @@ impl eframe::App for AppState {
                 }
 
                 let del_open = ui.button("Delete selected");
-                del_open.nav(&mut self.nav_system, 3, (names.len() + 5) as u16);
+                del_open.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 5) as u16);
                 if del_open.clicked() {
                     if self.selected_profile.is_some() {
                         self.show_delete_modal = true;
@@ -630,7 +649,7 @@ impl eframe::App for AppState {
                     if let Some(pi) = self.selected_profile {
                         let name = &self.profiles[pi];
                         let export_resp = ui.button("Export to backup");
-                        export_resp.nav(&mut self.nav_system, 3, (names.len() + 6) as u16);
+                        export_resp.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 6) as u16);
                         if export_resp.clicked() {
                             match profile_core::profiles::backup_profile(&inst_saves, &rom.id, name)
                             {
@@ -644,7 +663,9 @@ impl eframe::App for AppState {
                         ui.label("Select a profile to export.");
                     }
                 });
-                cr_backup.header_response.nav(&mut self.nav_system, 3, (names.len() + 6) as u16 - 1);
+                cr_backup.header_response.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 6) as u16 - 1);
+
+                // Outlines for this panel are painted within each ScrollArea to respect clipping
             });
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Games");
@@ -653,7 +674,7 @@ impl eframe::App for AppState {
                 ui.horizontal(|row| {
                     row.label("Filter:");
                     let filter_resp = row.text_edit_singleline(&mut self.filter);
-                    filter_resp.nav(&mut self.nav_system, 0, 0);
+                    filter_resp.nav(&mut self.nav_system, ROM_LIST_COL, 0);
                     let chk_resp = row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
                     chk_resp.nav(&mut self.nav_system, 1, 0);
                     let refresh_btn = row.button("Refresh Steam");
@@ -661,6 +682,16 @@ impl eframe::App for AppState {
                     if refresh_btn.clicked() {
                         self.refresh_integration();
                     }
+                    // Paint overlays for header controls, clipped to this header row
+                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                    let faint_color = egui::Color32::from_rgba_unmultiplied(
+                        self.colors.accent_color.r(),
+                        self.colors.accent_color.g(),
+                        self.colors.accent_color.b(),
+                        40,
+                    );
+                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
+                    self.nav_system.paint_overlays_in_ui(row, focused_stroke, unfocused_stroke);
                 });
                 let rows = self.build_rom_rows();
                 // list from self.roms (store it in AppState)
@@ -668,7 +699,7 @@ impl eframe::App for AppState {
                     // record intent only (don’t mutate `self` here)
                     let mut clicked_idx: Option<usize> = None;
 
-                    let rom_row_base: u16 = 10;
+                    let rom_row_base: u16 = ROM_LIST_ROW_BASE;
                     for (vis_row, r) in rows.iter().enumerate() {
                         let selected = self.selected_rom_index == Some(r.index);
 
@@ -694,8 +725,8 @@ impl eframe::App for AppState {
                                     );
                                 }
                                 let clicked = resp.clicked();
-                                // Register for controller nav in column 0 (offset rows to avoid clashes with header controls)
-                                resp.nav(&mut self.nav_system, 0, rom_row_base + vis_row as u16);
+                                // Register for controller nav in ROM list column (offset rows to avoid clashes with header controls)
+                                resp.nav(&mut self.nav_system, ROM_LIST_COL, rom_row_base + vis_row as u16);
                                 clicked
                             })
                             .inner;
@@ -712,14 +743,25 @@ impl eframe::App for AppState {
 
                     // Ensure the currently focused game row stays visible when navigating with controller
                     if let Some(node) = self.nav_system.current_node() {
-                        // Only auto-scroll for the games list (column 0, rows at/after rom_row_base)
-                        if node.col == 0 && node.row >= rom_row_base {
+                        // Only auto-scroll for the games list (ROM list column, rows at/after rom_row_base)
+                        if node.col == ROM_LIST_COL && node.row >= rom_row_base {
                             let viewport = ui.clip_rect();
                             if !viewport.contains_rect(node.rect) {
                                 ui.scroll_to_rect(node.rect, None);
                             }
                         }
                     }
+                
+                    // Paint overlays for the ROM list, clipped to this scroll area
+                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                    let faint_color = egui::Color32::from_rgba_unmultiplied(
+                        self.colors.accent_color.r(),
+                        self.colors.accent_color.g(),
+                        self.colors.accent_color.b(),
+                        40,
+                    );
+                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
+                    self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
                 });
 
                 // Details moved to dedicated bottom panel with fixed size
@@ -983,16 +1025,13 @@ impl eframe::App for AppState {
             });
         }
 
-        // Paint focus overlays: bold on focused, faint on others
-        let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
-        let faint_color = egui::Color32::from_rgba_unmultiplied(
-            self.colors.accent_color.r(),
-            self.colors.accent_color.g(),
-            self.colors.accent_color.b(),
-            40,
-        );
-        let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
-        self.nav_system.paint_overlays(ctx, focused_stroke, unfocused_stroke);
+        // Per-panel overlays were already painted to respect stacking & clipping
+
+        // If a previous frame requested jumping focus to the right panel, do it now
+        if self.pending_focus_right_panel {
+            self.nav_system.focus_first_in_col(ctx, RIGHT_PANEL_COL);
+            self.pending_focus_right_panel = false;
+        }
 
         // After UI build, ensure focus exists and process gamepad actions
         self.nav_system.ensure_some_focus(ctx);
@@ -1003,8 +1042,53 @@ impl eframe::App for AppState {
                     PadAction::Down => self.nav_system.move_dir(ctx, Dir::Down),
                     PadAction::Left => self.nav_system.move_dir(ctx, Dir::Left),
                     PadAction::Right => self.nav_system.move_dir(ctx, Dir::Right),
-                    PadAction::Activate => self.nav_system.request_activate(),
-                    PadAction::Back => self.nav_system.back(ctx),
+                    PadAction::Activate => {
+                        if self.active_screen == Screen::ProfileScreen {
+                            if let Some(node) = self.nav_system.current_node() {
+                                // If a ROM entry is focused in the list, update selection immediately and jump to right panel
+                                if node.col == ROM_LIST_COL && node.row >= ROM_LIST_ROW_BASE {
+                                    self.last_rom_row = Some(node.row);
+                                    let vis_idx = (node.row - ROM_LIST_ROW_BASE) as usize;
+                                    let rows = self.build_rom_rows();
+                                    if vis_idx < rows.len() {
+                                        let rom_idx = rows[vis_idx].index;
+                                        let was_none = self.selected_rom_index.is_none();
+                                        self.selected_rom_index = Some(rom_idx);
+                                        self.refresh_profiles_for_selected();
+                                        if was_none {
+                                            // Right panel controls were not registered this frame; focus next frame
+                                            self.pending_focus_right_panel = true;
+                                        } else {
+                                            // Right panel is already present; move focus now
+                                            self.nav_system.focus_first_in_col(ctx, RIGHT_PANEL_COL);
+                                        }
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
+                        // Default activation
+                        self.nav_system.request_activate();
+                    }
+                    PadAction::Back => {
+                        if self.active_screen == Screen::ProfileScreen {
+                            if let Some(node) = self.nav_system.current_node() {
+                                if node.col != ROM_LIST_COL {
+                                    // Return focus to ROM list; prefer last focused row
+                                    if let Some(row) = self.last_rom_row {
+                                        if !self.nav_system.focus_exact(ctx, ROM_LIST_COL, row) {
+                                            self.nav_system.focus_first_in_col(ctx, ROM_LIST_COL);
+                                        }
+                                    } else {
+                                        self.nav_system.focus_first_in_col(ctx, ROM_LIST_COL);
+                                    }
+                                    continue;
+                                }
+                            }
+                        }
+                        // Default: ESC/back
+                        self.nav_system.back(ctx)
+                    }
                     PadAction::NextTab => self.active_screen = next_screen(self.active_screen),
                     PadAction::PrevTab => self.active_screen = prev_screen(self.active_screen),
                 }

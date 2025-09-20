@@ -1,7 +1,6 @@
 - Auto scan most probable ROM dirs
 - Add controller support
 - Refactor the code so that it makes more sense/get rid of unused stuff
-- Redo the UI and theme it (a retro theme).
 - Test the entire thing. Test, test, test.
 - Something needs to be done about the right panel, too.
 - Turn some nested dialogs into modals. Make sure modals support controller.
@@ -10,3 +9,4 @@
   buttons on the controller. No need to stick that stuff into column 4 and
   force the user to navigate with d-pad.
 - Do something about the button outlines.
+- Finish the retro theme.
