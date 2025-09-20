@@ -36,31 +36,26 @@ impl NavigationSystem {
     /// Emit any pending synthetic input (press/release) before building UI
     pub fn pump_input(&mut self, ctx: &egui::Context) {
         if let Some(phase) = self.pending_click.take() {
-            match phase {
-                ClickPhase::Press(pos) => {
-                    ctx.input_mut(|i| {
-                        i.events.push(egui::Event::PointerMoved(pos));
-                        i.events.push(egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed: true,
-                            modifiers: egui::Modifiers::NONE,
-                        });
-                    });
-                    // Schedule release next frame
-                    self.pending_click = Some(ClickPhase::Release(pos));
-                }
-                ClickPhase::Release(pos) => {
-                    ctx.input_mut(|i| {
-                        i.events.push(egui::Event::PointerButton {
-                            pos,
-                            button: egui::PointerButton::Primary,
-                            pressed: false,
-                            modifiers: egui::Modifiers::NONE,
-                        });
-                    });
-                }
-            }
+            // Emit a full click (press+release) in one pass of pump_input so
+            // non-ROM widgets (checkboxes, buttons) react immediately next frame.
+            let pos = match phase {
+                ClickPhase::Press(p) | ClickPhase::Release(p) => p,
+            };
+            ctx.input_mut(|i| {
+                i.events.push(egui::Event::PointerMoved(pos));
+                i.events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: true,
+                    modifiers: egui::Modifiers::NONE,
+                });
+                i.events.push(egui::Event::PointerButton {
+                    pos,
+                    button: egui::PointerButton::Primary,
+                    pressed: false,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            });
         }
     }
 
