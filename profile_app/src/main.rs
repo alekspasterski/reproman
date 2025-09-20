@@ -66,6 +66,7 @@ struct AppState {
     panels_anim_to: f32,
     panels_anim_start: f64,
     panels_anim_duration: f32,
+    last_selected_rom_index: Option<usize>,
 }
 
 impl AppState {
@@ -123,6 +124,7 @@ impl AppState {
             panels_anim_to: 0.0,
             panels_anim_start: 0.0,
             panels_anim_duration: 0.30, // slowed by ~20%
+            last_selected_rom_index: None,
         };
 
         if let Err(e) = s.init_core() {
@@ -188,8 +190,8 @@ impl AppState {
     fn current_panels_t(&self, ctx: &eframe::egui::Context) -> f32 {
         let now = ctx.input(|i| i.time);
         let dt = ((now - self.panels_anim_start) as f32 / self.panels_anim_duration).clamp(0.0, 1.0);
-        // Smoothstep easing for a pleasant slide
-        let u = dt * dt * (3.0 - 2.0 * dt);
+        // Cubic ease-in-out
+        let u = if dt < 0.5 { 4.0 * dt * dt * dt } else { 1.0 - (-2.0 * dt + 2.0).powi(3) / 2.0 };
         self.panels_anim_from + (self.panels_anim_to - self.panels_anim_from) * u
     }
 
@@ -548,7 +550,11 @@ impl eframe::App for AppState {
                     .max_height(details_h)
                     .show_separator_line(true)
                     .show(ctx, |ui| {
-                        if let Some(idx) = self.selected_rom_index {
+                        // Use cached selection while animating out so content doesn't vanish instantly
+                        let display_idx = self
+                            .selected_rom_index
+                            .or(self.last_selected_rom_index);
+                        if let Some(idx) = display_idx {
                             if let Some(rom) = self.roms.get(idx) {
                                 ui.heading("Details");
                                 ui.label(format!("Title: {}", rom.label));
@@ -556,6 +562,10 @@ impl eframe::App for AppState {
                             }
                         }
                     });
+            }
+            // When fully collapsed and nothing selected, drop the cache
+            if shared_t == 0.0 && self.selected_rom_index.is_none() {
+                self.last_selected_rom_index = None;
             }
 
             // Slide-in profiles panel: visible only when a ROM is selected; width animates
@@ -1076,10 +1086,14 @@ impl eframe::App for AppState {
 
         // Per-panel overlays were already painted to respect stacking & clipping
 
-        // If a previous frame requested jumping focus to the right panel, do it now
+        // If a previous frame requested jumping focus to the right panel, try until success
         if self.pending_focus_right_panel {
+            let before = self.nav_system.current_node();
             self.nav_system.focus_first_in_col(ctx, RIGHT_PANEL_COL);
-            self.pending_focus_right_panel = false;
+            let after = self.nav_system.current_node();
+            if after.is_some() && after.as_ref().unwrap().col == RIGHT_PANEL_COL {
+                self.pending_focus_right_panel = false; // success
+            }
         }
 
         // After UI build, ensure focus exists and process gamepad actions
@@ -1103,6 +1117,7 @@ impl eframe::App for AppState {
                                         let rom_idx = rows[vis_idx].index;
                                         let was_none = self.selected_rom_index.is_none();
                                         self.selected_rom_index = Some(rom_idx);
+                                        self.last_selected_rom_index = Some(rom_idx);
                                         self.refresh_profiles_for_selected();
                                         if was_none {
                                             // Right panel controls were not registered this frame; focus next frame
