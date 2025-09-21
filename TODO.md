@@ -8,3 +8,6 @@
 - Implement the "Settings and Utilities" section.
 - Text wrapping in the central panel in profiles screen?
 - Onboarding?
+- More animations?
+- Change the way hashing is handled. Hash the file, not the path.
+  Find a fast algorithm to do that.

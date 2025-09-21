@@ -103,12 +103,12 @@ impl AppState {
                 // - True black background to reduce power and increase contrast
                 // - Neon accents for retro vibe
                 // - Low-alpha fills to avoid large bright areas
-                background_color: egui::Color32::from_rgb(0x00, 0x00, 0x00),          // pure black
+                background_color: egui::Color32::from_rgb(0x00, 0x00, 0x00), // pure black
                 unfocused_button_color: egui::Color32::from_rgba_unmultiplied(0, 0, 0, 0), // transparent (outline-only)
                 focused_button_color: egui::Color32::from_rgba_unmultiplied(0x00, 0xFF, 0x99, 22), // soft neon green glow
-                unfocused_button_text_color: egui::Color32::from_rgb(0x00, 0xE5, 0xFF),   // cyan
-                focused_button_text_color: egui::Color32::from_rgb(0x39, 0xFF, 0x14),     // neon green
-                accent_color: egui::Color32::from_rgb(0x00, 0xFF, 0x99),                  // minty green
+                unfocused_button_text_color: egui::Color32::from_rgb(0x00, 0xE5, 0xFF), // cyan
+                focused_button_text_color: egui::Color32::from_rgb(0x39, 0xFF, 0x14), // neon green
+                accent_color: egui::Color32::from_rgb(0x00, 0xFF, 0x99),              // minty green
             },
             nav_system: NavigationSystem::new(),
             con_system: match GamepadManager::new() {
@@ -189,9 +189,14 @@ impl AppState {
 
     fn current_panels_t(&self, ctx: &eframe::egui::Context) -> f32 {
         let now = ctx.input(|i| i.time);
-        let dt = ((now - self.panels_anim_start) as f32 / self.panels_anim_duration).clamp(0.0, 1.0);
+        let dt =
+            ((now - self.panels_anim_start) as f32 / self.panels_anim_duration).clamp(0.0, 1.0);
         // Cubic ease-in-out
-        let u = if dt < 0.5 { 4.0 * dt * dt * dt } else { 1.0 - (-2.0 * dt + 2.0).powi(3) / 2.0 };
+        let u = if dt < 0.5 {
+            4.0 * dt * dt * dt
+        } else {
+            1.0 - (-2.0 * dt + 2.0).powi(3) / 2.0
+        };
         self.panels_anim_from + (self.panels_anim_to - self.panels_anim_from) * u
     }
 
@@ -298,7 +303,6 @@ impl AppState {
         });
         rows
     }
-
 }
 
 struct RomRowVM {
@@ -338,47 +342,80 @@ impl eframe::App for AppState {
                     noninteractive: egui::style::WidgetVisuals {
                         bg_fill: self.colors.unfocused_button_color,
                         weak_bg_fill: self.colors.focused_button_color,
-                        bg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        bg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                         corner_radius: egui::CornerRadius::same(0),
                         expansion: 0.0,
-                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        fg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                     },
                     inactive: egui::style::WidgetVisuals {
                         bg_fill: self.colors.background_color,
                         weak_bg_fill: self.colors.background_color,
-                        bg_stroke: egui::Stroke { color: self.colors.accent_color, width: 0.0 },
+                        bg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 0.0,
+                        },
                         corner_radius: egui::CornerRadius::same(0),
                         expansion: 0.0,
-                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        fg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                     },
                     hovered: egui::style::WidgetVisuals {
                         bg_fill: self.colors.background_color,
                         weak_bg_fill: self.colors.focused_button_color,
-                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        bg_stroke: egui::Stroke {
+                            color: self.colors.background_color,
+                            width: 0.0,
+                        },
                         corner_radius: egui::CornerRadius::same(0),
                         expansion: 0.0,
-                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        fg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                     },
                     active: egui::style::WidgetVisuals {
                         bg_fill: self.colors.focused_button_color,
                         weak_bg_fill: self.colors.focused_button_color,
-                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        bg_stroke: egui::Stroke {
+                            color: self.colors.background_color,
+                            width: 0.0,
+                        },
                         corner_radius: egui::CornerRadius::same(0),
                         expansion: 0.0,
-                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        fg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                     },
                     open: egui::style::WidgetVisuals {
                         bg_fill: self.colors.background_color,
                         weak_bg_fill: self.colors.background_color,
-                        bg_stroke: egui::Stroke { color: self.colors.background_color, width: 0.0 },
+                        bg_stroke: egui::Stroke {
+                            color: self.colors.background_color,
+                            width: 0.0,
+                        },
                         corner_radius: egui::CornerRadius::same(0),
                         expansion: 0.0,
-                        fg_stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                        fg_stroke: egui::Stroke {
+                            color: self.colors.accent_color,
+                            width: 1.0,
+                        },
                     },
                 },
                 selection: egui::style::Selection {
                     bg_fill: egui::Color32::from_rgba_unmultiplied(0x00, 0xFF, 0x99, 60),
-                    stroke: egui::Stroke { color: self.colors.accent_color, width: 1.0 },
+                    stroke: egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 1.0,
+                    },
                 },
                 window_corner_radius: egui::CornerRadius::ZERO,
                 window_fill: self.colors.background_color,
@@ -389,11 +426,25 @@ impl eframe::App for AppState {
         };
 
         // Retro-friendly text sizes (scaled by pixels_per_point above)
-        style.text_styles.insert(TextStyle::Heading, FontId::new(22.0, FontFamily::Proportional));
-        style.text_styles.insert(TextStyle::Body, FontId::new(18.0, FontFamily::Proportional));
-        style.text_styles.insert(TextStyle::Button, FontId::new(18.0, FontFamily::Proportional));
-        style.text_styles.insert(TextStyle::Monospace, FontId::new(18.0, FontFamily::Monospace));
-        style.text_styles.insert(TextStyle::Small, FontId::new(14.0, FontFamily::Proportional));
+        style.text_styles.insert(
+            TextStyle::Heading,
+            FontId::new(22.0, FontFamily::Proportional),
+        );
+        style
+            .text_styles
+            .insert(TextStyle::Body, FontId::new(18.0, FontFamily::Proportional));
+        style.text_styles.insert(
+            TextStyle::Button,
+            FontId::new(18.0, FontFamily::Proportional),
+        );
+        style.text_styles.insert(
+            TextStyle::Monospace,
+            FontId::new(18.0, FontFamily::Monospace),
+        );
+        style.text_styles.insert(
+            TextStyle::Small,
+            FontId::new(14.0, FontFamily::Proportional),
+        );
 
         ctx.set_style(style);
 
@@ -406,10 +457,10 @@ impl eframe::App for AppState {
             let mut y = rect.top();
             let step = 3.0; // points (scaled by pixels_per_point)
             while y < rect.bottom() {
-                painter.line_segment([
-                    egui::pos2(rect.left(), y),
-                    egui::pos2(rect.right(), y),
-                ], stroke);
+                painter.line_segment(
+                    [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+                    stroke,
+                );
                 y += step;
             }
         }
@@ -551,9 +602,7 @@ impl eframe::App for AppState {
                     .show_separator_line(true)
                     .show(ctx, |ui| {
                         // Use cached selection while animating out so content doesn't vanish instantly
-                        let display_idx = self
-                            .selected_rom_index
-                            .or(self.last_selected_rom_index);
+                        let display_idx = self.selected_rom_index.or(self.last_selected_rom_index);
                         if let Some(idx) = display_idx {
                             if let Some(rom) = self.roms.get(idx) {
                                 ui.heading("Details");
@@ -577,164 +626,211 @@ impl eframe::App for AppState {
             let panel_w = self.profiles_width * shared_t;
 
             if panel_w > 1.0 {
-            egui::SidePanel::right("profiles_panel").resizable(false).min_width(panel_w).max_width(panel_w).show(ctx, |ui| {
-                ui.heading("Profiles");
+                egui::SidePanel::right("profiles_panel")
+                    .resizable(false)
+                    .min_width(panel_w)
+                    .max_width(panel_w)
+                    .show(ctx, |ui| {
+                        ui.heading("Profiles");
 
-                // Safely resolve selection, then take owned copies (no &self borrows kept)
-                let Some(rom_idx) = self.selected_rom_index else {
-                    ui.label("Select a game to manage its profiles.");
-                    return;
-                };
+                        // Safely resolve selection, then take owned copies (no &self borrows kept)
+                        let Some(rom_idx) = self.selected_rom_index else {
+                            ui.label("Select a game to manage its profiles.");
+                            return;
+                        };
 
-                // Clone the ROM row so we don't hold &self.roms[...] across the UI
-                let rom = match self.roms.get(rom_idx).cloned() {
-                    Some(r) => r,
-                    None => {
-                        ui.label("Invalid selection.");
-                        return;
-                    }
-                };
+                        // Clone the ROM row so we don't hold &self.roms[...] across the UI
+                        let rom = match self.roms.get(rom_idx).cloned() {
+                            Some(r) => r,
+                            None => {
+                                ui.label("Invalid selection.");
+                                return;
+                            }
+                        };
 
-                // Clone paths we need (PathBuf clone is cheap enough here)
-                let inst_saves = self.instances[self.selected_idx].saves.clone();
+                        // Clone paths we need (PathBuf clone is cheap enough here)
+                        let inst_saves = self.instances[self.selected_idx].saves.clone();
 
-                // Clone the profile names so we can mutate self while iterating
-                let names: Vec<String> = self.profiles.clone();
+                        // Clone the profile names so we can mutate self while iterating
+                        let names: Vec<String> = self.profiles.clone();
 
-                // Draw the list without borrowing self.profiles
-                egui::ScrollArea::vertical()
-                    .id_salt("profiles_scroll")
-                    .max_width(25.)
-                    .show(ui, |ui| {
-                        for (i, name) in names.iter().enumerate() {
-                            let is_selected = self.selected_profile == Some(i);
-                            let is_active = profile_core::profiles::is_active_profile(
-                                &inst_saves,
-                                &rom.id,
-                                name,
-                            );
-
-                            ui.horizontal(|row| {
-                                let resp = row.selectable_label(is_selected, name);
-                                let clicked = resp.clicked();
-                                resp.nav(&mut self.nav_system, 3, i as u16);
-                                if clicked {
-                                    self.selected_profile = Some(i);
-                                    self.rename_profile_name = name.clone();
-                                }
-                                if is_active {
-                                    row.label(
-                                        egui::RichText::new("ACTIVE")
-                                            .color(egui::Color32::from_rgb(120, 220, 120))
-                                            .monospace(),
+                        // Draw the list without borrowing self.profiles
+                        egui::ScrollArea::vertical()
+                            .id_salt("profiles_scroll")
+                            .max_width(25.)
+                            .show(ui, |ui| {
+                                for (i, name) in names.iter().enumerate() {
+                                    let is_selected = self.selected_profile == Some(i);
+                                    let is_active = profile_core::profiles::is_active_profile(
+                                        &inst_saves,
+                                        &rom.id,
+                                        name,
                                     );
+
+                                    ui.horizontal(|row| {
+                                        let resp = row.selectable_label(is_selected, name);
+                                        let clicked = resp.clicked();
+                                        resp.nav(&mut self.nav_system, 3, i as u16);
+                                        if clicked {
+                                            self.selected_profile = Some(i);
+                                            self.rename_profile_name = name.clone();
+                                        }
+                                        if is_active {
+                                            row.label(
+                                                egui::RichText::new("ACTIVE")
+                                                    .color(egui::Color32::from_rgb(120, 220, 120))
+                                                    .monospace(),
+                                            );
+                                        }
+                                    });
                                 }
+
+                                // (Overlays for this area are now painted once at the panel level)
                             });
-                        }
 
-                        // (Overlays for this area are now painted once at the panel level)
-                    });
+                        ui.separator();
 
-                ui.separator();
-
-                // Actions: no outstanding &self borrows here, so we can mutate freely
-                let set_active_resp = ui.button("Set Active");
-                set_active_resp.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 0) as u16);
-                if set_active_resp.clicked() {
-                    if let Some(i) = self.selected_profile {
-                        let name = &names[i];
-                        if let Err(e) = profile_core::profiles::activate_profile(
-                            &self.instances[self.selected_idx],
-                            &rom.id,
-                            name,
-                        ) {
-                            self.status_line = format!("Activate failed: {e:#}");
-                        } else {
-                            self.status_line = format!("Active -> {}", name);
-                            // Refresh underlying self.profiles from disk
-                            self.refresh_profiles_for_selected();
-                        }
-                    } else {
-                        self.status_line = "Select a profile first.".into();
-                    }
-                }
-
-                let cr_create = ui.button("Create new profile");
-                cr_create.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 1) as u16);
-                if cr_create.clicked() {
-                    self.show_create_modal = true;
-                }
-
-                let rename_button = ui.button("Rename selected");
-                rename_button.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 3) as u16);
-                if rename_button.clicked() {
-                    if let Some(i) = self.selected_profile {
-                        // Pre-fill with current name and show modal
-                        self.rename_profile_name = names[i].clone();
-                        self.show_rename_modal = true;
-                    } else {
-                        self.status_line = "Select a profile first.".into();
-                    }
-                }
-
-                let del_open = ui.button("Delete selected");
-                del_open.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 5) as u16);
-                if del_open.clicked() {
-                    if self.selected_profile.is_some() {
-                        self.show_delete_modal = true;
-                    } else {
-                        self.status_line = "Select a profile first.".into();
-                    }
-                }
-
-                ui.separator();
-
-                // Backup/Export selected
-                let cr_backup = ui.collapsing("Backup/Export", |ui| {
-                    if let Some(pi) = self.selected_profile {
-                        let name = &self.profiles[pi];
-                        let export_resp = ui.button("Export to backup");
-                        export_resp.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 6) as u16);
-                        if export_resp.clicked() {
-                            match profile_core::profiles::backup_profile(&inst_saves, &rom.id, name)
-                            {
-                                Ok(path) => {
-                                    self.status_line = format!("Backup -> {}", path.display())
+                        // Actions: no outstanding &self borrows here, so we can mutate freely
+                        let set_active_resp = ui.button("Set Active");
+                        set_active_resp.nav(
+                            &mut self.nav_system,
+                            RIGHT_PANEL_COL,
+                            (names.len() + 0) as u16,
+                        );
+                        if set_active_resp.clicked() {
+                            if let Some(i) = self.selected_profile {
+                                let name = &names[i];
+                                if let Err(e) = profile_core::profiles::activate_profile(
+                                    &self.instances[self.selected_idx],
+                                    &rom.id,
+                                    name,
+                                ) {
+                                    self.status_line = format!("Activate failed: {e:#}");
+                                } else {
+                                    self.status_line = format!("Active -> {}", name);
+                                    // Refresh underlying self.profiles from disk
+                                    self.refresh_profiles_for_selected();
                                 }
-                                Err(e) => self.status_line = format!("Backup failed: {e:#}"),
+                            } else {
+                                self.status_line = "Select a profile first.".into();
                             }
                         }
-                    } else {
-                        ui.label("Select a profile to export.");
-                    }
-                });
-                cr_backup.header_response.nav(&mut self.nav_system, RIGHT_PANEL_COL, (names.len() + 6) as u16 - 1);
 
-                // Update desired width based on content this frame (animate in subsequent frames)
-                self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
-                // Paint navigation outlines for this side panel (clipped to panel)
-                {
-                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
-                    let faint_color = egui::Color32::from_rgba_unmultiplied(
-                        self.colors.accent_color.r(),
-                        self.colors.accent_color.g(),
-                        self.colors.accent_color.b(),
-                        40,
-                    );
-                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
-                    self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
-                }
-            });
+                        let cr_create = ui.button("Create new profile");
+                        cr_create.nav(
+                            &mut self.nav_system,
+                            RIGHT_PANEL_COL,
+                            (names.len() + 1) as u16,
+                        );
+                        if cr_create.clicked() {
+                            self.show_create_modal = true;
+                        }
+
+                        let rename_button = ui.button("Rename selected");
+                        rename_button.nav(
+                            &mut self.nav_system,
+                            RIGHT_PANEL_COL,
+                            (names.len() + 3) as u16,
+                        );
+                        if rename_button.clicked() {
+                            if let Some(i) = self.selected_profile {
+                                // Pre-fill with current name and show modal
+                                self.rename_profile_name = names[i].clone();
+                                self.show_rename_modal = true;
+                            } else {
+                                self.status_line = "Select a profile first.".into();
+                            }
+                        }
+
+                        let del_open = ui.button("Delete selected");
+                        del_open.nav(
+                            &mut self.nav_system,
+                            RIGHT_PANEL_COL,
+                            (names.len() + 5) as u16,
+                        );
+                        if del_open.clicked() {
+                            if self.selected_profile.is_some() {
+                                self.show_delete_modal = true;
+                            } else {
+                                self.status_line = "Select a profile first.".into();
+                            }
+                        }
+
+                        ui.separator();
+
+                        // Backup/Export selected
+                        let cr_backup = ui.collapsing("Backup/Export", |ui| {
+                            if let Some(pi) = self.selected_profile {
+                                let name = &self.profiles[pi];
+                                let export_resp = ui.button("Export to backup");
+                                export_resp.nav(
+                                    &mut self.nav_system,
+                                    RIGHT_PANEL_COL,
+                                    (names.len() + 6) as u16,
+                                );
+                                if export_resp.clicked() {
+                                    match profile_core::profiles::backup_profile(
+                                        &inst_saves,
+                                        &rom.id,
+                                        name,
+                                    ) {
+                                        Ok(path) => {
+                                            self.status_line =
+                                                format!("Backup -> {}", path.display())
+                                        }
+                                        Err(e) => {
+                                            self.status_line = format!("Backup failed: {e:#}")
+                                        }
+                                    }
+                                }
+                            } else {
+                                ui.label("Select a profile to export.");
+                            }
+                        });
+                        cr_backup.header_response.nav(
+                            &mut self.nav_system,
+                            RIGHT_PANEL_COL,
+                            (names.len() + 6) as u16 - 1,
+                        );
+
+                        // Update desired width based on content this frame (animate in subsequent frames)
+                        self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
+                        // Paint navigation outlines for this side panel (clipped to panel)
+                        {
+                            let focused_stroke = egui::Stroke {
+                                color: self.colors.accent_color,
+                                width: 1.2,
+                            };
+                            let faint_color = egui::Color32::from_rgba_unmultiplied(
+                                self.colors.accent_color.r(),
+                                self.colors.accent_color.g(),
+                                self.colors.accent_color.b(),
+                                40,
+                            );
+                            let unfocused_stroke = egui::Stroke {
+                                color: faint_color,
+                                width: 1.0,
+                            };
+                            self.nav_system.paint_overlays_in_ui(
+                                ui,
+                                focused_stroke,
+                                unfocused_stroke,
+                            );
+                        }
+                    });
             }
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Games");
 
                 // Optional search
                 ui.horizontal(|row| {
-                    row.label("Filter:");
-                    let filter_resp = row.text_edit_singleline(&mut self.filter);
-                    filter_resp.nav_text(&mut self.nav_system, ROM_LIST_COL, 0);
-                    let chk_resp = row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
+                row.label("Filter:");
+                let filter_resp = row.text_edit_singleline(&mut self.filter);
+                filter_resp.nav_text(&mut self.nav_system, ROM_LIST_COL, 0);
+                });
+                ui.horizontal(|row| {
+                    let chk_resp =
+                        row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
                     chk_resp.nav(&mut self.nav_system, 1, 0);
                     let refresh_btn = row.button("Refresh Steam");
                     refresh_btn.nav(&mut self.nav_system, 2, 0);
@@ -742,16 +838,25 @@ impl eframe::App for AppState {
                         self.refresh_integration();
                     }
                     // Paint overlays for header controls, clipped to this header row
-                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                    let focused_stroke = egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 1.2,
+                    };
                     let faint_color = egui::Color32::from_rgba_unmultiplied(
                         self.colors.accent_color.r(),
                         self.colors.accent_color.g(),
                         self.colors.accent_color.b(),
                         40,
                     );
-                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
-                    self.nav_system.paint_overlays_in_ui(row, focused_stroke, unfocused_stroke);
+                    let unfocused_stroke = egui::Stroke {
+                        color: faint_color,
+                        width: 1.0,
+                    };
+                    self.nav_system
+                        .paint_overlays_in_ui(row, focused_stroke, unfocused_stroke);
                 });
+                ui.separator();
+
                 let rows = self.build_rom_rows();
                 // list from self.roms (store it in AppState)
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -785,7 +890,11 @@ impl eframe::App for AppState {
                                 }
                                 let clicked = resp.clicked();
                                 // Register for controller nav in ROM list column (offset rows to avoid clashes with header controls)
-                                resp.nav(&mut self.nav_system, ROM_LIST_COL, rom_row_base + vis_row as u16);
+                                resp.nav(
+                                    &mut self.nav_system,
+                                    ROM_LIST_COL,
+                                    rom_row_base + vis_row as u16,
+                                );
                                 clicked
                             })
                             .inner;
@@ -810,17 +919,24 @@ impl eframe::App for AppState {
                             }
                         }
                     }
-                
+
                     // Paint overlays for the ROM list, clipped to this scroll area
-                    let focused_stroke = egui::Stroke { color: self.colors.accent_color, width: 1.2 };
+                    let focused_stroke = egui::Stroke {
+                        color: self.colors.accent_color,
+                        width: 1.2,
+                    };
                     let faint_color = egui::Color32::from_rgba_unmultiplied(
                         self.colors.accent_color.r(),
                         self.colors.accent_color.g(),
                         self.colors.accent_color.b(),
                         40,
                     );
-                    let unfocused_stroke = egui::Stroke { color: faint_color, width: 1.0 };
-                    self.nav_system.paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                    let unfocused_stroke = egui::Stroke {
+                        color: faint_color,
+                        width: 1.0,
+                    };
+                    self.nav_system
+                        .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
                 });
 
                 // Details moved to dedicated bottom panel with fixed size
@@ -864,11 +980,10 @@ impl eframe::App for AppState {
                         profile_core::retroarch::RaKind::Native => "Native",
                         _ => "Flatpak",
                     };
-                    let resp = ui
-                        .selectable_label(
-                            i == self.selected_idx,
-                            format!("{label}: {}", inst.base.display()),
-                        );
+                    let resp = ui.selectable_label(
+                        i == self.selected_idx,
+                        format!("{label}: {}", inst.base.display()),
+                    );
                     let clicked = resp.clicked();
                     let _ = resp.nav(&mut self.nav_system, 0, i as u16);
                     if clicked {
@@ -927,7 +1042,6 @@ impl eframe::App for AppState {
 
         if self.show_create_modal {
             egui::Modal::new(egui::Id::new("Modal Create Profile")).show(ctx, |ui| {
-
                 let Some(rom_idx) = self.selected_rom_index else {
                     self.status_line = "No ROM selected.".into();
                     self.show_create_modal = false;
@@ -966,8 +1080,6 @@ impl eframe::App for AppState {
                         }
                     }
                 });
-
-
             });
         }
 
@@ -1012,10 +1124,8 @@ impl eframe::App for AppState {
                                         format!("Renamed '{}' -> '{}'", old, new_name);
                                     self.refresh_profiles_for_selected();
                                     // Re-select the renamed profile if present
-                                    if let Some(pos) = self
-                                        .profiles
-                                        .iter()
-                                        .position(|n| n == &new_name)
+                                    if let Some(pos) =
+                                        self.profiles.iter().position(|n| n == &new_name)
                                     {
                                         self.selected_profile = Some(pos);
                                     }
@@ -1045,16 +1155,13 @@ impl eframe::App for AppState {
                 let rom_id = self.roms[rom_idx].id.clone();
                 let prof_name = self.profiles[pi].clone();
 
-                ui.label(format!(
-                    "Are you sure you want to delete '{}'?",
-                    prof_name
-                ));
+                ui.label(format!("Are you sure you want to delete '{}'?", prof_name));
                 ui.label("Profiles are moved to Profiles/_trash for safety.");
                 ui.add_space(6.0);
                 self.nav_system.begin_frame();
                 ui.horizontal(|row| {
-                    let delete_btn = egui::Button::new("Delete")
-                        .fill(egui::Color32::from_rgb(180, 60, 60));
+                    let delete_btn =
+                        egui::Button::new("Delete").fill(egui::Color32::from_rgb(180, 60, 60));
                     let delete_resp = row.add(delete_btn);
                     delete_resp.nav(&mut self.nav_system, 1, 3 as u16);
                     if delete_resp.clicked() {
@@ -1124,7 +1231,8 @@ impl eframe::App for AppState {
                                             self.pending_focus_right_panel = true;
                                         } else {
                                             // Right panel is already present; move focus now
-                                            self.nav_system.focus_first_in_col(ctx, RIGHT_PANEL_COL);
+                                            self.nav_system
+                                                .focus_first_in_col(ctx, RIGHT_PANEL_COL);
                                         }
                                     }
                                     continue;
