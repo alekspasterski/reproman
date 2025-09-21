@@ -72,7 +72,7 @@ struct AppState {
 impl AppState {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Deck-friendly scale is optional here
-        cc.egui_ctx.set_pixels_per_point(3.0);
+        cc.egui_ctx.set_pixels_per_point(2.5);
 
         let mut s = Self {
             fullscreen: true,
@@ -824,9 +824,9 @@ impl eframe::App for AppState {
 
                 // Optional search
                 ui.horizontal(|row| {
-                row.label("Filter:");
-                let filter_resp = row.text_edit_singleline(&mut self.filter);
-                filter_resp.nav_text(&mut self.nav_system, ROM_LIST_COL, 0);
+                    row.label("Filter:");
+                    let filter_resp = row.text_edit_singleline(&mut self.filter);
+                    filter_resp.nav_text(&mut self.nav_system, ROM_LIST_COL, 0);
                 });
                 ui.horizontal(|row| {
                     let chk_resp =
@@ -969,6 +969,22 @@ impl eframe::App for AppState {
                 if let Some(idx) = to_remove {
                     self.cfg.rom_roots.remove(idx);
                 }
+                let focused_stroke = egui::Stroke {
+                    color: self.colors.accent_color,
+                    width: 1.2,
+                };
+                let faint_color = egui::Color32::from_rgba_unmultiplied(
+                    self.colors.accent_color.r(),
+                    self.colors.accent_color.g(),
+                    self.colors.accent_color.b(),
+                    40,
+                );
+                let unfocused_stroke = egui::Stroke {
+                    color: faint_color,
+                    width: 1.0,
+                };
+                self.nav_system
+                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
             });
         }
         // RA instances screen
@@ -996,12 +1012,44 @@ impl eframe::App for AppState {
                             profile_core::config::expanded_rom_roots(&self.cfg);
                     }
                 }
+                let focused_stroke = egui::Stroke {
+                    color: self.colors.accent_color,
+                    width: 1.2,
+                };
+                let faint_color = egui::Color32::from_rgba_unmultiplied(
+                    self.colors.accent_color.r(),
+                    self.colors.accent_color.g(),
+                    self.colors.accent_color.b(),
+                    40,
+                );
+                let unfocused_stroke = egui::Stroke {
+                    color: faint_color,
+                    width: 1.0,
+                };
+                self.nav_system
+                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
             });
         }
         // Settings screen
         if matches!(self.active_screen, Screen::SettingsScreen) {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Settings & Utilities");
+                let focused_stroke = egui::Stroke {
+                    color: self.colors.accent_color,
+                    width: 1.2,
+                };
+                let faint_color = egui::Color32::from_rgba_unmultiplied(
+                    self.colors.accent_color.r(),
+                    self.colors.accent_color.g(),
+                    self.colors.accent_color.b(),
+                    40,
+                );
+                let unfocused_stroke = egui::Stroke {
+                    color: faint_color,
+                    width: 1.0,
+                };
+                self.nav_system
+                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
             });
         }
         if self.show_rom_select_modal {
