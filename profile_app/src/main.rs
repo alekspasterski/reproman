@@ -831,9 +831,9 @@ impl eframe::App for AppState {
                 ui.horizontal(|row| {
                     let chk_resp =
                         row.checkbox(&mut self.show_only_shortcuts, "Only Steam shortcuts");
-                    chk_resp.nav(&mut self.nav_system, 1, 0);
+                    chk_resp.nav(&mut self.nav_system, 0, 1);
                     let refresh_btn = row.button("Refresh Steam");
-                    refresh_btn.nav(&mut self.nav_system, 2, 0);
+                    refresh_btn.nav(&mut self.nav_system, 1, 1);
                     if refresh_btn.clicked() {
                         self.refresh_integration();
                     }
