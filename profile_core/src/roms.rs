@@ -1,3 +1,7 @@
+use core::hash;
+use std::io::Read;
+use std::{hash::Hasher, io::BufReader};
+
 #[derive(Debug, Clone, Eq, PartialEq, Hash)]
 pub struct GameId(pub String); // SHA1 hex of canonical ROM path
 
@@ -22,12 +26,26 @@ pub fn common_rom_exts() -> std::collections::HashSet<&'static str> {
     exts
 }
 
-pub fn game_id_for_content(path: &std::path::Path) -> GameId {
-    use sha1::{Digest, Sha1};
+fn compute_gxhash(path: std::path::PathBuf) -> std::io::Result<u64> {
+    let file = std::fs::File::open(path)?;
+    let mut reader = BufReader::new(file);
+    let mut hasher = gxhash::GxHasher::default();
+    let mut buf = [0u8; 64 * 1024];
+
+    loop {
+        let n = reader.read(&mut buf)?;
+        if n == 0 {
+            break;
+        }
+        hasher.write(&buf[..n]);
+    }
+    Ok(hasher.finish())
+}
+
+pub fn game_id_for_content(path: &std::path::Path) -> std::io::Result<GameId> {
     let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut hasher = Sha1::new();
-    hasher.update(canon.as_os_str().to_string_lossy().as_bytes());
-    GameId(format!("{:x}", hasher.finalize()))
+    let hash = compute_gxhash(canon)?;
+    Ok(GameId(format!("{:x}", hash)))
 }
 
 pub fn scan_roms(
@@ -56,6 +74,7 @@ pub fn scan_roms(
                         let canon_s = canon.as_os_str().to_string_lossy().to_string();
                         if seen.insert(canon_s.clone()) {
                             let id = game_id_for_content(&canon);
+                            let id = id.expect("SOMETHING WENT SERIOUSLY WRONG WHILE HASHING");
                             let label = canon
                                 .file_stem()
                                 .and_then(|s| s.to_str())

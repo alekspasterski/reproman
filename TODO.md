@@ -1,5 +1,4 @@
 - Auto scan most probable ROM dirs
-- Add controller support
 - Refactor the code so that it makes more sense/get rid of unused stuff
 - Test the entire thing. Test, test, test.
 - Turn some nested dialogs into modals. Make sure modals support controller.
@@ -9,5 +8,7 @@
 - Text wrapping in the central panel in profiles screen?
 - Onboarding?
 - More animations?
-- Change the way hashing is handled. Hash the file, not the path.
-  Find a fast algorithm to do that.
+- Hashing should be threaded.
+- In fact, most likely a lot of stuff should be threaded. Great.
+- Modal with a progress bar when stuff is being hashed. We hash stuff when we
+  scan a rom dir (I think? That's how it should work).
