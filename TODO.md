@@ -12,3 +12,11 @@
 - In fact, most likely a lot of stuff should be threaded. Great.
 - Modal with a progress bar when stuff is being hashed. We hash stuff when we
   scan a rom dir (I think? That's how it should work).
+- Add hash cache - otherwise we recalculate them a lot
+- Modals have no button outlines
+- All ROMs have "need patch" again (after implementing hashing) for some reason
+- Deduplication of ROMs needed (I think it worked, but now is broken)
+- It would be nice to have a file called "game-info.txt" in every profile
+  with the game's title.
+  Or maybe info.json with hash and other stuff?
+- Learn about Mutexes and stuff so that I can scan the ROMs in a background thread.

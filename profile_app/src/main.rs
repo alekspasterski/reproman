@@ -6,6 +6,7 @@ use egui::{FontData, FontDefinitions, FontFamily, Key};
 use egui::{FontId, TextStyle};
 use navigation::{Dir, NavRegExt, NavigationSystem};
 pub(crate) use profile_core::{roms, steam};
+use std::sync::{Arc, Mutex, MutexGuard};
 
 // Fixed height (in points) for the ROM details panel on the Profile screen
 const ROM_DETAILS_PANEL_HEIGHT: f32 = 140.0;
@@ -32,19 +33,19 @@ struct Colorscheme {
 
 struct AppState {
     fullscreen: bool,
-    status_line: String,
+    status_line: Mutex<String>,
     instances: Vec<profile_core::retroarch::RaInstance>,
     selected_idx: usize, // which instance we're managing
     cfg: profile_core::config::AppConfig,
     rom_roots_expanded: Vec<std::path::PathBuf>,
-    roms: Vec<profile_core::roms::RomEntry>,
+    roms: Mutex<Vec<profile_core::roms::RomEntry>>,
     selected_rom_index: Option<usize>,
     filter: String,
     profiles: Vec<String>,
     selected_profile: Option<usize>,
     new_profile_name: String,
     rename_profile_name: String,
-    integration: std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
+    integration: Mutex<std::collections::HashMap<roms::GameId, steam::IntegrationStatus>>,
     show_only_shortcuts: bool,
     show_rom_select_modal: bool,
     show_create_modal: bool,
@@ -67,6 +68,17 @@ struct AppState {
     panels_anim_start: f64,
     panels_anim_duration: f32,
     last_selected_rom_index: Option<usize>,
+    // Background ROM scan result channel
+    scan_rx: Option<std::sync::mpsc::Receiver<ScanMsg>>,
+}
+
+// Messages from background ROM scan worker
+enum ScanMsg {
+    Done(
+        Vec<profile_core::roms::RomEntry>,
+        std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
+    ),
+    Error(String),
 }
 
 impl AppState {
@@ -76,12 +88,12 @@ impl AppState {
 
         let mut s = Self {
             fullscreen: true,
-            status_line: "Initializing...".into(),
+            status_line: Mutex::new("Initializing...".into()),
             instances: Vec::new(),
             selected_idx: 0,
             cfg: Default::default(),
             rom_roots_expanded: Vec::new(),
-            roms: Vec::new(),
+            roms: Mutex::new(Vec::new()),
             selected_rom_index: None,
             filter: String::new(),
             // Profiles panel state
@@ -89,7 +101,7 @@ impl AppState {
             selected_profile: None,
             new_profile_name: String::new(),
             rename_profile_name: String::new(),
-            integration: std::collections::HashMap::new(),
+            integration: Mutex::new(std::collections::HashMap::new()),
             show_only_shortcuts: true, // By default show only ROMs with Steam shortcuts
             show_rom_select_modal: false,
             show_create_modal: false,
@@ -125,20 +137,73 @@ impl AppState {
             panels_anim_start: 0.0,
             panels_anim_duration: 0.30, // slowed by ~20%
             last_selected_rom_index: None,
+            scan_rx: None,
         };
 
         if let Err(e) = s.init_core() {
-            s.status_line = format!("Init failed: {e:#}");
+            s.set_status_line(format!("Init failed: {e:#}"));
         } else {
-            s.status_line = "Ready".into();
+            s.set_status_line("Ready".into());
         }
         s
+    }
+
+    fn set_status_line(&self, msg: String) {
+        let mut ls = match self.status_line.lock() {
+            Ok(mut a) => {
+                *a = msg.clone();
+            }
+            Err(e) => {
+                *e.into_inner() = msg;
+            }
+        };
+    }
+
+    fn get_roms(&self) -> MutexGuard<'_, Vec<profile_core::roms::RomEntry>> {
+        self.roms
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn set_roms(&self, roms: Vec<profile_core::roms::RomEntry>) {
+        let mut guard = self.roms.lock();
+        match guard {
+            Ok(mut g) => {
+                *g = roms;
+            }
+            Err(e) => {
+                *e.into_inner() = roms;
+            }
+        }
+    }
+
+    fn get_integration(
+        &self,
+    ) -> MutexGuard<'_, std::collections::HashMap<roms::GameId, steam::IntegrationStatus>> {
+        self.integration
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn set_integration(
+        &self,
+        integration: std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
+    ) {
+        let mut guard = self.integration.lock();
+        match guard {
+            Ok(mut g) => {
+                *g = integration;
+            }
+            Err(e) => {
+                *e.into_inner() = integration;
+            }
+        }
     }
 
     fn init_core(&mut self) -> anyhow::Result<()> {
         self.instances = profile_core::retroarch::detect_instances();
         if self.instances.is_empty() {
-            self.status_line = "No RetroArch instances found".into();
+            self.set_status_line("No RetroArch instances found".into());
             return Ok(());
         }
         // Prefer Flatpak if present; otherwise first
@@ -164,11 +229,11 @@ impl AppState {
         );
         match self.fonts.families.get_mut(&FontFamily::Proportional) {
             Some(f) => f.insert(0, "pixel_font".to_owned()),
-            None => self.status_line = "Error occured while processing fonts".into(),
+            None => self.set_status_line("Error occured while processing fonts".into()),
         }
         match self.fonts.families.get_mut(&FontFamily::Monospace) {
             Some(f) => f.insert(0, "pixel_font".to_owned()),
-            None => self.status_line = "Error occured while processing fonts".into(),
+            None => self.set_status_line("Error occured while processing fonts".into()),
         }
         Ok(())
     }
@@ -204,45 +269,60 @@ impl AppState {
         self.profiles.clear();
         self.selected_profile = None;
         if let Some(rom_idx) = self.selected_rom_index {
-            if let Some(rom) = self.roms.get(rom_idx) {
-                let inst = &self.instances[self.selected_idx];
-                match profile_core::profiles::list_profiles(&inst.saves, &rom.id) {
-                    Ok(mut names) => {
-                        names.sort_unstable();
-                        self.profiles = names;
-                        // Preselect active if we can detect it
-                        for (i, name) in self.profiles.iter().enumerate() {
-                            if profile_core::profiles::is_active_profile(&inst.saves, &rom.id, name)
-                            {
-                                self.selected_profile = Some(i);
-                                self.rename_profile_name = name.clone();
-                                break;
-                            }
+            let rom_id = {
+                let roms = self.get_roms();
+                if let Some(rom) = roms.get(rom_idx) {
+                    rom.id.clone()
+                } else {
+                    self.set_status_line(format!("List profiles failed"));
+                    return;
+                }
+            };
+            let inst = &self.instances[self.selected_idx];
+            match profile_core::profiles::list_profiles(&inst.saves, &rom_id) {
+                Ok(mut names) => {
+                    names.sort_unstable();
+                    self.profiles = names;
+                    // Preselect active if we can detect it
+                    for (i, name) in self.profiles.iter().enumerate() {
+                        if profile_core::profiles::is_active_profile(&inst.saves, &rom_id, name) {
+                            self.selected_profile = Some(i);
+                            self.rename_profile_name = name.clone();
+                            break;
                         }
                     }
-                    Err(e) => {
-                        self.status_line = format!("List profiles failed: {e:#}");
-                    }
+                }
+                Err(e) => {
+                    self.set_status_line(format!("List profiles failed: {e:#}"));
                 }
             }
         }
     }
 
     fn scan_roms(&mut self) {
-        match profile_core::roms::scan_roms_and_init_profiles(
-            &self.cfg,
-            &self.instances,
-            &self.selected_idx,
-        ) {
-            Ok((r, i)) => {
-                self.roms = r;
-                self.integration = i;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let cfg = self.cfg.clone();
+        let instances = self.instances.clone();
+        let selected_idx = self.selected_idx;
+        self.set_status_line("Scanning ROMs...".into());
+        let _ = std::thread::spawn(move || {
+            let res = profile_core::roms::scan_roms_and_init_profiles(
+                &cfg,
+                &instances,
+                &selected_idx,
+            );
+            match res {
+                Ok((r, i)) => {
+                    let _ = tx.send(ScanMsg::Done(r, i));
+                }
+                Err(e) => {
+                    let _ = tx.send(ScanMsg::Error(format!(
+                        "ROM scan and init failed with {e:#}"
+                    )));
+                }
             }
-            Err(e) => {
-                self.status_line = format!("ROM scan and init failed with {e:#}");
-            }
-        }
-        self.status_line = format!("Scanned {} ROMs", self.roms.len());
+        });
+        self.scan_rx = Some(rx);
     }
 
     fn refresh_integration(&mut self) {
@@ -250,9 +330,9 @@ impl AppState {
             return;
         }
         let inst = &self.instances[self.selected_idx];
-        match steam::map_roms_to_shortcuts(&self.roms, inst) {
-            Ok(m) => self.integration = m,
-            Err(e) => self.status_line = format!("Steam scan failed: {e:#}"),
+        match steam::map_roms_to_shortcuts(&self.get_roms(), inst) {
+            Ok(m) => self.set_integration(m),
+            Err(e) => self.set_status_line(format!("Steam scan failed: {e:#}")),
         }
     }
 
@@ -260,19 +340,22 @@ impl AppState {
         let filter = self.filter.to_lowercase();
         let mut rows = Vec::new();
 
-        for (i, rom) in self.roms.iter().enumerate() {
+        for (i, rom) in self.get_roms().iter().enumerate() {
             if !filter.is_empty() && !rom.label.to_lowercase().contains(&filter) {
                 continue;
             }
-            let integration = self.integration.get(&rom.id);
-            let has_shortcut = integration.map_or(false, |s| !s.hits.is_empty());
+            let integration = {
+                let guard = self.get_integration();
+                guard.get(&rom.id).cloned()
+            };
+            let has_shortcut = integration.clone().map_or(false, |s| !s.hits.is_empty());
             if self.show_only_shortcuts && !has_shortcut {
                 continue;
             }
 
             // Prefer Steam shortcut name if present
-            let title = integration
-                .and_then(|s| s.hits.first())
+            let title = integration.clone()
+                .and_then(|s| s.hits.first().cloned())
                 .map(|h| h.app_name.clone())
                 .filter(|name| !name.trim().is_empty())
                 .unwrap_or_else(|| rom.label.clone());
@@ -288,10 +371,11 @@ impl AppState {
 
             rows.push(RomRowVM {
                 index: i,
-                title,
+                title: title.to_string(),
                 subtitle,
                 has_shortcut,
                 needs_patch,
+                rom: rom.clone(),
             });
         }
 
@@ -303,6 +387,94 @@ impl AppState {
         });
         rows
     }
+
+    fn patch_rom_shortcuts(&mut self) -> () {
+        // Suggest closing Steam
+        let inst = &self.instances[self.selected_idx];
+        let vdfs = profile_core::steam::find_shortcuts_files();
+        let mut total_changed = 0usize;
+        let mut total_missing = 0usize;
+
+        // Ensure defaults + active exist ONLY for ROMs that already have a Steam shortcut
+        match profile_core::steam::map_roms_to_shortcuts(&self.get_roms(), inst) {
+            Ok(map) => {
+                self.set_integration(map.clone());
+                for rom in self.get_roms().iter() {
+                    let has_shortcut = map.get(&rom.id).map_or(false, |s| !s.hits.is_empty());
+                    if has_shortcut {
+                        if let Err(e) =
+                            profile_core::profiles::ensure_default_and_activate_if_missing(
+                                &inst, rom,
+                            )
+                        {
+                            self.set_status_line(format!(
+                                "Init default failed for {}: {e:#}",
+                                rom.label
+                            ));
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                self.set_status_line(format!("Steam scan failed: {e:#}"));
+            }
+        }
+
+        for vdf in vdfs {
+            match profile_core::steam::patch_shortcuts_for_roms(&vdf, &self.get_roms(), inst) {
+                Ok(rep) => {
+                    total_changed += rep.changed;
+                    total_missing += rep.missing_roms.len();
+                }
+                Err(e) => {
+                    self.set_status_line(format!("Patch failed for {}: {e:#}", vdf.display()))
+                }
+            }
+        }
+        self.set_status_line(format!(
+            "Patched {total_changed} entries; {total_missing} ROMs have no Steam shortcut"
+        ));
+        self.refresh_integration();
+    }
+    // Just one
+    fn patch_rom_shortcut(&mut self, rom: &profile_core::roms::RomEntry) -> () {
+        let vdfs = profile_core::steam::find_shortcuts_files();
+        let inst = &self.instances[self.selected_idx];
+
+        match profile_core::steam::map_roms_to_shortcuts(std::slice::from_ref(&rom), inst) {
+            Ok(m) => {
+                let has_shortcut = m.get(&rom.id).map_or(false, |s| !s.hits.is_empty());
+                if has_shortcut {
+                    if let Err(e) =
+                        profile_core::profiles::ensure_default_and_activate_if_missing(&inst, &rom)
+                    {
+                        self.set_status_line(format!(
+                            "Init default failed for {}: {e:#}",
+                            &rom.label
+                        ));
+                    }
+                }
+            }
+            Err(e) => {
+                self.set_status_line(format!("Steam scan failed: {e:#}"));
+            }
+        }
+        for vdf in vdfs {
+            match profile_core::steam::patch_shortcuts_for_roms(
+                &vdf,
+                std::slice::from_ref(&rom),
+                inst,
+            ) {
+                Ok(a) => {
+                    self.set_status_line(format!("Patched {}", rom.label));
+                }
+                Err(e) => {
+                    self.set_status_line(format!("Patch failed for {}: {e:#}", vdf.display()));
+                }
+            }
+        }
+        self.refresh_integration();
+    }
 }
 
 struct RomRowVM {
@@ -311,10 +483,26 @@ struct RomRowVM {
     subtitle: String, // Filename or path for context
     has_shortcut: bool,
     needs_patch: bool,
+    rom: profile_core::roms::RomEntry,
 }
 
 impl eframe::App for AppState {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        // Apply results from background ROM scan, if any
+        if let Some(rx) = &self.scan_rx {
+            while let Ok(msg) = rx.try_recv() {
+                match msg {
+                    ScanMsg::Done(r, i) => {
+                        self.set_roms(r);
+                        self.set_integration(i);
+                        self.set_status_line(format!("Scanned {} ROMs", self.get_roms().len()));
+                    }
+                    ScanMsg::Error(msg) => {
+                        self.set_status_line(msg);
+                    }
+                }
+            }
+        }
         // Reset focus if screen changed
         if self.last_screen != Some(self.active_screen) {
             self.nav_system.reset_focus();
@@ -584,7 +772,15 @@ impl eframe::App for AppState {
         });
 
         egui::TopBottomPanel::bottom("status").show(ctx, |ui| {
-            ui.label(&self.status_line);
+            let label_text = self.status_line.try_lock();
+            match label_text {
+                Ok(txt) => {
+                    ui.label(txt.clone());
+                }
+                Err(e) => {
+                    ui.label("".to_string());
+                }
+            }
         });
 
         // Profiles Menu
@@ -604,7 +800,7 @@ impl eframe::App for AppState {
                         // Use cached selection while animating out so content doesn't vanish instantly
                         let display_idx = self.selected_rom_index.or(self.last_selected_rom_index);
                         if let Some(idx) = display_idx {
-                            if let Some(rom) = self.roms.get(idx) {
+                            if let Some(rom) = self.get_roms().get(idx) {
                                 ui.heading("Details");
                                 ui.label(format!("Title: {}", rom.label));
                                 ui.label(format!("Path: {}", rom.content_path.display()));
@@ -640,7 +836,7 @@ impl eframe::App for AppState {
                         };
 
                         // Clone the ROM row so we don't hold &self.roms[...] across the UI
-                        let rom = match self.roms.get(rom_idx).cloned() {
+                        let rom = match self.get_roms().get(rom_idx).cloned() {
                             Some(r) => r,
                             None => {
                                 ui.label("Invalid selection.");
@@ -705,14 +901,14 @@ impl eframe::App for AppState {
                                     &rom.id,
                                     name,
                                 ) {
-                                    self.status_line = format!("Activate failed: {e:#}");
+                                    self.set_status_line(format!("Activate failed: {e:#}"));
                                 } else {
-                                    self.status_line = format!("Active -> {}", name);
+                                    self.set_status_line(format!("Active -> {}", name));
                                     // Refresh underlying self.profiles from disk
                                     self.refresh_profiles_for_selected();
                                 }
                             } else {
-                                self.status_line = "Select a profile first.".into();
+                                self.set_status_line("Select a profile first.".into());
                             }
                         }
 
@@ -738,7 +934,7 @@ impl eframe::App for AppState {
                                 self.rename_profile_name = names[i].clone();
                                 self.show_rename_modal = true;
                             } else {
-                                self.status_line = "Select a profile first.".into();
+                                self.set_status_line("Select a profile first.".into());
                             }
                         }
 
@@ -752,7 +948,7 @@ impl eframe::App for AppState {
                             if self.selected_profile.is_some() {
                                 self.show_delete_modal = true;
                             } else {
-                                self.status_line = "Select a profile first.".into();
+                                self.set_status_line("Select a profile first.".into());
                             }
                         }
 
@@ -774,12 +970,12 @@ impl eframe::App for AppState {
                                         &rom.id,
                                         name,
                                     ) {
-                                        Ok(path) => {
-                                            self.status_line =
-                                                format!("Backup -> {}", path.display())
-                                        }
+                                        Ok(path) => self.set_status_line(format!(
+                                            "Backup -> {}",
+                                            path.display()
+                                        )),
                                         Err(e) => {
-                                            self.status_line = format!("Backup failed: {e:#}")
+                                            self.set_status_line(format!("Backup failed: {e:#}"))
                                         }
                                     }
                                 }
@@ -837,6 +1033,11 @@ impl eframe::App for AppState {
                     if refresh_btn.clicked() {
                         self.refresh_integration();
                     }
+                    let patch_button = row.button("Patch Steam shortcuts");
+                    patch_button.nav(&mut self.nav_system, 2, 1);
+                    if patch_button.clicked() {
+                        self.patch_rom_shortcuts();
+                    }
                     // Paint overlays for header controls, clipped to this header row
                     let focused_stroke = egui::Stroke {
                         color: self.colors.accent_color,
@@ -876,11 +1077,21 @@ impl eframe::App for AppState {
 
                                 // Badges
                                 if r.needs_patch {
-                                    row.label(
+                                    let sl = row.selectable_label(
+                                        false,
                                         egui::RichText::new("needs patch")
                                             .color(egui::Color32::from_rgb(240, 180, 80))
                                             .monospace(),
                                     );
+                                    // Add to nav
+                                    sl.nav(
+                                        &mut self.nav_system,
+                                        ROM_LIST_COL + 1,
+                                        rom_row_base + vis_row as u16,
+                                    );
+                                    if sl.clicked() {
+                                        self.patch_rom_shortcut(&r.rom);
+                                    }
                                 } else if r.has_shortcut {
                                     row.label(
                                         egui::RichText::new("ok")
@@ -1070,11 +1281,11 @@ impl eframe::App for AppState {
                             self.cfg.clone(),
                             self.instances[self.selected_idx].kind,
                         ) {
-                            self.status_line = format!("Save failed: {e:#}");
+                            self.set_status_line(format!("Save failed: {e:#}"));
                         } else {
                             self.rom_roots_expanded =
                                 profile_core::config::expanded_rom_roots(&self.cfg);
-                            self.status_line = "Config saved".into();
+                            self.set_status_line("Config saved".into());
                         }
                         self.show_rom_select_modal = false;
                     }
@@ -1091,11 +1302,11 @@ impl eframe::App for AppState {
         if self.show_create_modal {
             egui::Modal::new(egui::Id::new("Modal Create Profile")).show(ctx, |ui| {
                 let Some(rom_idx) = self.selected_rom_index else {
-                    self.status_line = "No ROM selected.".into();
+                    self.set_status_line("No ROM selected.".into());
                     self.show_create_modal = false;
                     return;
                 };
-                let rom = self.roms[rom_idx].clone();
+                let rom = self.get_roms()[rom_idx].clone();
                 self.nav_system.begin_frame();
                 ui.horizontal(|row| {
                     let text_resp = row.text_edit_singleline(&mut self.new_profile_name);
@@ -1110,7 +1321,7 @@ impl eframe::App for AppState {
                     if create_resp.clicked() {
                         let name = self.new_profile_name.trim();
                         if name.is_empty() {
-                            self.status_line = "Enter a profile name.".into();
+                            self.set_status_line("Enter a profile name.".into());
                         } else {
                             match profile_core::profiles::create_profile(
                                 &self.instances[self.selected_idx].saves,
@@ -1118,11 +1329,11 @@ impl eframe::App for AppState {
                                 name,
                             ) {
                                 Ok(_pdir) => {
-                                    self.status_line = format!("Created '{}'", name);
+                                    self.set_status_line(format!("Created '{}'", name));
                                     self.new_profile_name.clear();
                                     self.refresh_profiles_for_selected();
                                 }
-                                Err(e) => self.status_line = format!("Create failed: {e:#}"),
+                                Err(e) => self.set_status_line(format!("Create failed: {e:#}")),
                             }
                             self.show_create_modal = false;
                         }
@@ -1134,12 +1345,12 @@ impl eframe::App for AppState {
         if self.show_rename_modal {
             egui::Modal::new(egui::Id::new("Modal Rename Profile")).show(ctx, |ui| {
                 let Some(rom_idx) = self.selected_rom_index else {
-                    self.status_line = "No ROM selected.".into();
+                    self.set_status_line("No ROM selected.".into());
                     self.show_rename_modal = false;
                     return;
                 };
                 let Some(pi) = self.selected_profile else {
-                    self.status_line = "Select a profile first.".into();
+                    self.set_status_line("Select a profile first.".into());
                     self.show_rename_modal = false;
                     return;
                 };
@@ -1158,18 +1369,21 @@ impl eframe::App for AppState {
                     if rename_resp.clicked() {
                         let new_name = self.rename_profile_name.trim().to_string();
                         if new_name.is_empty() {
-                            self.status_line = "Enter a new name.".into();
+                            self.set_status_line("Enter a new name.".into());
                         } else {
                             let old = self.profiles[pi].clone();
+                            let rom_id = &self.get_roms()[rom_idx].id.clone();
                             match profile_core::profiles::rename_profile(
                                 &self.instances[self.selected_idx].saves,
-                                &self.roms[rom_idx].id,
+                                &rom_id,
                                 &old,
                                 &new_name,
                             ) {
                                 Ok(()) => {
-                                    self.status_line =
-                                        format!("Renamed '{}' -> '{}'", old, new_name);
+                                    self.set_status_line(format!(
+                                        "Renamed '{}' -> '{}'",
+                                        old, new_name
+                                    ));
                                     self.refresh_profiles_for_selected();
                                     // Re-select the renamed profile if present
                                     if let Some(pos) =
@@ -1178,7 +1392,7 @@ impl eframe::App for AppState {
                                         self.selected_profile = Some(pos);
                                     }
                                 }
-                                Err(e) => self.status_line = format!("Rename failed: {e:#}"),
+                                Err(e) => self.set_status_line(format!("Rename failed: {e:#}")),
                             }
                             self.show_rename_modal = false;
                         }
@@ -1190,17 +1404,17 @@ impl eframe::App for AppState {
         if self.show_delete_modal {
             egui::Modal::new(egui::Id::new("Modal Delete Profile")).show(ctx, |ui| {
                 let Some(rom_idx) = self.selected_rom_index else {
-                    self.status_line = "No ROM selected.".into();
+                    self.set_status_line("No ROM selected.".into());
                     self.show_delete_modal = false;
                     return;
                 };
                 let Some(pi) = self.selected_profile else {
-                    self.status_line = "Select a profile first.".into();
+                    self.set_status_line("Select a profile first.".into());
                     self.show_delete_modal = false;
                     return;
                 };
                 let inst_saves = self.instances[self.selected_idx].saves.clone();
-                let rom_id = self.roms[rom_idx].id.clone();
+                let rom_id = self.get_roms()[rom_idx].id.clone();
                 let prof_name = self.profiles[pi].clone();
 
                 ui.label(format!("Are you sure you want to delete '{}'?", prof_name));
@@ -1219,13 +1433,13 @@ impl eframe::App for AppState {
                             &prof_name,
                         ) {
                             Ok(()) => {
-                                self.status_line = format!("Deleted '{}'", prof_name);
+                                self.set_status_line(format!("Deleted '{}'", prof_name));
                                 self.show_delete_modal = false;
                                 self.refresh_profiles_for_selected();
                                 self.selected_profile = None;
                             }
                             Err(e) => {
-                                self.status_line = format!("Delete failed: {e:#}");
+                                self.set_status_line(format!("Delete failed: {e:#}"));
                                 self.show_delete_modal = false;
                             }
                         }

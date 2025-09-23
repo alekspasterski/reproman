@@ -51,6 +51,7 @@ pub fn map_roms_to_shortcuts(
                 if !combined.contains(rom_s.as_ref()) {
                     continue;
                 }
+                println!("{} contains {}", combined, rom_s.as_ref());
 
                 //let active = crate::profiles::active_cfg_path(&instance.saves, &rom.id);
                 let already = has_correct_config(sc, &instance, &rom.id);
