@@ -5,7 +5,8 @@
   Modals should be in a separate column, and hijack the focus.
 - Finish the retro theme.
 - Implement the "Settings and Utilities" section.
-- Text wrapping in the central panel in profiles screen?
+- Text wrapping in the central panel in profiles screen? Or vertical scrolling.
+  Make sure touch works for scrolling, too.
 - Onboarding?
 - More animations?
 - Hashing should be threaded.
@@ -14,9 +15,9 @@
   scan a rom dir (I think? That's how it should work).
 - Add hash cache - otherwise we recalculate them a lot
 - Modals have no button outlines
-- All ROMs have "need patch" again (after implementing hashing) for some reason
 - Deduplication of ROMs needed (I think it worked, but now is broken)
 - It would be nice to have a file called "game-info.txt" in every profile
   with the game's title.
   Or maybe info.json with hash and other stuff?
-- Learn about Mutexes and stuff so that I can scan the ROMs in a background thread.
+- patch_steam_shortcuts crashed the program when Steam was running, check without steam running
+  And include a guard??? Is it even possible in flatpak??

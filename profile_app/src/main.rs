@@ -306,11 +306,8 @@ impl AppState {
         let selected_idx = self.selected_idx;
         self.set_status_line("Scanning ROMs...".into());
         let _ = std::thread::spawn(move || {
-            let res = profile_core::roms::scan_roms_and_init_profiles(
-                &cfg,
-                &instances,
-                &selected_idx,
-            );
+            let res =
+                profile_core::roms::scan_roms_and_init_profiles(&cfg, &instances, &selected_idx);
             match res {
                 Ok((r, i)) => {
                     let _ = tx.send(ScanMsg::Done(r, i));
@@ -354,7 +351,8 @@ impl AppState {
             }
 
             // Prefer Steam shortcut name if present
-            let title = integration.clone()
+            let title = integration
+                .clone()
                 .and_then(|s| s.hits.first().cloned())
                 .map(|h| h.app_name.clone())
                 .filter(|name| !name.trim().is_empty())
@@ -474,6 +472,27 @@ impl AppState {
             }
         }
         self.refresh_integration();
+    }
+
+    fn paint_overlays_in_ui(&mut self, ui: &mut egui::Ui) -> () {
+        {
+            let focused_stroke = egui::Stroke {
+                color: self.colors.accent_color,
+                width: 1.2,
+            };
+            let faint_color = egui::Color32::from_rgba_unmultiplied(
+                self.colors.accent_color.r(),
+                self.colors.accent_color.g(),
+                self.colors.accent_color.b(),
+                40,
+            );
+            let unfocused_stroke = egui::Stroke {
+                color: faint_color,
+                width: 1.0,
+            };
+            self.nav_system
+                .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+        }
     }
 }
 
@@ -992,27 +1011,28 @@ impl eframe::App for AppState {
                         // Update desired width based on content this frame (animate in subsequent frames)
                         self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
                         // Paint navigation outlines for this side panel (clipped to panel)
-                        {
-                            let focused_stroke = egui::Stroke {
-                                color: self.colors.accent_color,
-                                width: 1.2,
-                            };
-                            let faint_color = egui::Color32::from_rgba_unmultiplied(
-                                self.colors.accent_color.r(),
-                                self.colors.accent_color.g(),
-                                self.colors.accent_color.b(),
-                                40,
-                            );
-                            let unfocused_stroke = egui::Stroke {
-                                color: faint_color,
-                                width: 1.0,
-                            };
-                            self.nav_system.paint_overlays_in_ui(
-                                ui,
-                                focused_stroke,
-                                unfocused_stroke,
-                            );
-                        }
+                        //     {
+                        //         let focused_stroke = egui::Stroke {
+                        //             color: self.colors.accent_color,
+                        //             width: 1.2,
+                        //         };
+                        //         let faint_color = egui::Color32::from_rgba_unmultiplied(
+                        //             self.colors.accent_color.r(),
+                        //             self.colors.accent_color.g(),
+                        //             self.colors.accent_color.b(),
+                        //             40,
+                        //         );
+                        //         let unfocused_stroke = egui::Stroke {
+                        //             color: faint_color,
+                        //             width: 1.0,
+                        //         };
+                        //         self.nav_system.paint_overlays_in_ui(
+                        //             ui,
+                        //             focused_stroke,
+                        //             unfocused_stroke,
+                        //         );
+                        //     }
+                        self.paint_overlays_in_ui(ui);
                     });
             }
             egui::CentralPanel::default().show(ctx, |ui| {
@@ -1039,22 +1059,7 @@ impl eframe::App for AppState {
                         self.patch_rom_shortcuts();
                     }
                     // Paint overlays for header controls, clipped to this header row
-                    let focused_stroke = egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.2,
-                    };
-                    let faint_color = egui::Color32::from_rgba_unmultiplied(
-                        self.colors.accent_color.r(),
-                        self.colors.accent_color.g(),
-                        self.colors.accent_color.b(),
-                        40,
-                    );
-                    let unfocused_stroke = egui::Stroke {
-                        color: faint_color,
-                        width: 1.0,
-                    };
-                    self.nav_system
-                        .paint_overlays_in_ui(row, focused_stroke, unfocused_stroke);
+                        self.paint_overlays_in_ui(ui);
                 });
                 ui.separator();
 
@@ -1132,22 +1137,7 @@ impl eframe::App for AppState {
                     }
 
                     // Paint overlays for the ROM list, clipped to this scroll area
-                    let focused_stroke = egui::Stroke {
-                        color: self.colors.accent_color,
-                        width: 1.2,
-                    };
-                    let faint_color = egui::Color32::from_rgba_unmultiplied(
-                        self.colors.accent_color.r(),
-                        self.colors.accent_color.g(),
-                        self.colors.accent_color.b(),
-                        40,
-                    );
-                    let unfocused_stroke = egui::Stroke {
-                        color: faint_color,
-                        width: 1.0,
-                    };
-                    self.nav_system
-                        .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                    self.paint_overlays_in_ui(ui);
                 });
 
                 // Details moved to dedicated bottom panel with fixed size
@@ -1180,22 +1170,7 @@ impl eframe::App for AppState {
                 if let Some(idx) = to_remove {
                     self.cfg.rom_roots.remove(idx);
                 }
-                let focused_stroke = egui::Stroke {
-                    color: self.colors.accent_color,
-                    width: 1.2,
-                };
-                let faint_color = egui::Color32::from_rgba_unmultiplied(
-                    self.colors.accent_color.r(),
-                    self.colors.accent_color.g(),
-                    self.colors.accent_color.b(),
-                    40,
-                );
-                let unfocused_stroke = egui::Stroke {
-                    color: faint_color,
-                    width: 1.0,
-                };
-                self.nav_system
-                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                self.paint_overlays_in_ui(ui);
             });
         }
         // RA instances screen
@@ -1223,44 +1198,14 @@ impl eframe::App for AppState {
                             profile_core::config::expanded_rom_roots(&self.cfg);
                     }
                 }
-                let focused_stroke = egui::Stroke {
-                    color: self.colors.accent_color,
-                    width: 1.2,
-                };
-                let faint_color = egui::Color32::from_rgba_unmultiplied(
-                    self.colors.accent_color.r(),
-                    self.colors.accent_color.g(),
-                    self.colors.accent_color.b(),
-                    40,
-                );
-                let unfocused_stroke = egui::Stroke {
-                    color: faint_color,
-                    width: 1.0,
-                };
-                self.nav_system
-                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                self.paint_overlays_in_ui(ui);
             });
         }
         // Settings screen
         if matches!(self.active_screen, Screen::SettingsScreen) {
             egui::CentralPanel::default().show(ctx, |ui| {
                 ui.heading("Settings & Utilities");
-                let focused_stroke = egui::Stroke {
-                    color: self.colors.accent_color,
-                    width: 1.2,
-                };
-                let faint_color = egui::Color32::from_rgba_unmultiplied(
-                    self.colors.accent_color.r(),
-                    self.colors.accent_color.g(),
-                    self.colors.accent_color.b(),
-                    40,
-                );
-                let unfocused_stroke = egui::Stroke {
-                    color: faint_color,
-                    width: 1.0,
-                };
-                self.nav_system
-                    .paint_overlays_in_ui(ui, focused_stroke, unfocused_stroke);
+                self.paint_overlays_in_ui(ui);
             });
         }
         if self.show_rom_select_modal {
@@ -1296,6 +1241,7 @@ impl eframe::App for AppState {
                 if cancel.clicked() {
                     self.show_rom_select_modal = false;
                 }
+                self.paint_overlays_in_ui(ui);
             });
         }
 
@@ -1339,6 +1285,7 @@ impl eframe::App for AppState {
                         }
                     }
                 });
+                self.paint_overlays_in_ui(ui);
             });
         }
 
@@ -1398,6 +1345,7 @@ impl eframe::App for AppState {
                         }
                     }
                 });
+                self.paint_overlays_in_ui(ui);
             });
         }
 
@@ -1450,6 +1398,7 @@ impl eframe::App for AppState {
                         self.show_delete_modal = false;
                     }
                 });
+                self.paint_overlays_in_ui(ui);
             });
         }
 
