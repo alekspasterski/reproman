@@ -1,11 +1,10 @@
-use core::hash;
 use std::io::Read;
 use std::{hash::Hasher, io::BufReader};
 
-#[derive(Debug, Clone, Eq, PartialEq, Hash)]
+#[derive(Debug, Clone, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct GameId(pub String); // SHA1 hex of canonical ROM path
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct RomEntry {
     pub id: GameId,
     pub label: String, // file_stem
@@ -26,6 +25,38 @@ pub fn common_rom_exts() -> std::collections::HashSet<&'static str> {
     exts
 }
 
+pub fn save_rom_database(saves_root: &std::path::Path,
+    mut roms: Vec<RomEntry>) -> anyhow::Result<()> {
+    let file = rom_database_path(saves_root);
+    if let Some(parent) = file.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+
+    let bytes = serde_json::to_vec_pretty(&roms)?;
+
+    let tmp = file.with_extension(".tmp");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, &file)?;
+    Ok(())
+}
+
+pub fn load_rom_database(saves_root: &std::path::Path) -> anyhow::Result<Vec<RomEntry>> {
+    let file = rom_database_path(saves_root);
+    if !file.exists() {
+        let rom_db: Vec<RomEntry> = Vec::new();
+        Ok(rom_db)
+    } else {
+        let data = std::fs::read(&file)?;
+        let rom_db: Vec<RomEntry> = serde_json::from_slice(&data)?;
+        Ok(rom_db)
+    }
+}
+
+fn rom_database_path(saves_root: &std::path::Path) -> std::path::PathBuf {
+    saves_root.join("Profiles/_manager/rom_db.json")
+}
+
+
 fn compute_gxhash(path: std::path::PathBuf) -> std::io::Result<u64> {
     let file = std::fs::File::open(path)?;
     let mut reader = BufReader::new(file);
@@ -44,6 +75,7 @@ fn compute_gxhash(path: std::path::PathBuf) -> std::io::Result<u64> {
 
 pub fn game_id_for_content(path: &std::path::Path) -> std::io::Result<GameId> {
     let canon = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    println!("Hashing {}", canon.display());
     let hash = compute_gxhash(canon)?;
     Ok(GameId(format!("{:x}", hash)))
 }

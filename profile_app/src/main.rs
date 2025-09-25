@@ -213,12 +213,14 @@ impl AppState {
             .position(|i| matches!(i.kind, profile_core::retroarch::RaKind::Flatpak))
             .unwrap_or(0);
 
-        let saves = &self.instances[self.selected_idx].saves;
+        let saves = &self.instances[self.selected_idx].saves.clone();
         self.cfg = profile_core::config::load_app_config(saves).unwrap_or_default();
         self.cfg.instance_kind = self.instances[self.selected_idx].kind;
         self.rom_roots_expanded = profile_core::config::expanded_rom_roots(&self.cfg);
         self.selected_rom_index = None; // Start from top by default; TODO Persist between sessions?
         self.refresh_profiles_for_selected();
+        self.set_roms(profile_core::roms::load_rom_database(saves).unwrap());
+        self.refresh_integration();
         self.scan_roms();
         // Init fonts
         self.fonts.font_data.insert(
@@ -392,46 +394,49 @@ impl AppState {
         let vdfs = profile_core::steam::find_shortcuts_files();
         let mut total_changed = 0usize;
         let mut total_missing = 0usize;
+        {
+            let roms = &self.get_roms();
 
-        // Ensure defaults + active exist ONLY for ROMs that already have a Steam shortcut
-        match profile_core::steam::map_roms_to_shortcuts(&self.get_roms(), inst) {
-            Ok(map) => {
-                self.set_integration(map.clone());
-                for rom in self.get_roms().iter() {
-                    let has_shortcut = map.get(&rom.id).map_or(false, |s| !s.hits.is_empty());
-                    if has_shortcut {
-                        if let Err(e) =
-                            profile_core::profiles::ensure_default_and_activate_if_missing(
-                                &inst, rom,
-                            )
-                        {
-                            self.set_status_line(format!(
-                                "Init default failed for {}: {e:#}",
-                                rom.label
-                            ));
+            // Ensure defaults + active exist ONLY for ROMs that already have a Steam shortcut
+            match profile_core::steam::map_roms_to_shortcuts(roms, inst) {
+                Ok(map) => {
+                    self.set_integration(map.clone());
+                    for rom in roms.iter() {
+                        let has_shortcut = map.get(&rom.id).map_or(false, |s| !s.hits.is_empty());
+                        if has_shortcut {
+                            if let Err(e) =
+                                profile_core::profiles::ensure_default_and_activate_if_missing(
+                                    &inst, rom,
+                                )
+                            {
+                                self.set_status_line(format!(
+                                    "Init default failed for {}: {e:#}",
+                                    rom.label
+                                ));
+                            }
                         }
                     }
                 }
-            }
-            Err(e) => {
-                self.set_status_line(format!("Steam scan failed: {e:#}"));
-            }
-        }
-
-        for vdf in vdfs {
-            match profile_core::steam::patch_shortcuts_for_roms(&vdf, &self.get_roms(), inst) {
-                Ok(rep) => {
-                    total_changed += rep.changed;
-                    total_missing += rep.missing_roms.len();
-                }
                 Err(e) => {
-                    self.set_status_line(format!("Patch failed for {}: {e:#}", vdf.display()))
+                    self.set_status_line(format!("Steam scan failed: {e:#}"));
                 }
             }
+
+            for vdf in vdfs {
+                match profile_core::steam::patch_shortcuts_for_roms(&vdf, &roms, inst) {
+                    Ok(rep) => {
+                        total_changed += rep.changed;
+                        total_missing += rep.missing_roms.len();
+                    }
+                    Err(e) => {
+                        self.set_status_line(format!("Patch failed for {}: {e:#}", vdf.display()))
+                    }
+                }
+            }
+            self.set_status_line(format!(
+                "Patched {total_changed} entries; {total_missing} ROMs have no Steam shortcut"
+            ));
         }
-        self.set_status_line(format!(
-            "Patched {total_changed} entries; {total_missing} ROMs have no Steam shortcut"
-        ));
         self.refresh_integration();
     }
     // Just one
@@ -512,7 +517,11 @@ impl eframe::App for AppState {
             while let Ok(msg) = rx.try_recv() {
                 match msg {
                     ScanMsg::Done(r, i) => {
-                        self.set_roms(r);
+                        self.set_roms(r.clone());
+                        // Save the roms into a JSON file so that we don't
+                        // have to recompute hashes on each boot
+                        let saves = &self.instances[self.selected_idx].saves.clone();
+                        profile_core::roms::save_rom_database(saves, r);
                         self.set_integration(i);
                         self.set_status_line(format!("Scanned {} ROMs", self.get_roms().len()));
                     }
@@ -1010,28 +1019,6 @@ impl eframe::App for AppState {
 
                         // Update desired width based on content this frame (animate in subsequent frames)
                         self.profiles_target_width = ui.min_size().x.max(min_w).min(max_w);
-                        // Paint navigation outlines for this side panel (clipped to panel)
-                        //     {
-                        //         let focused_stroke = egui::Stroke {
-                        //             color: self.colors.accent_color,
-                        //             width: 1.2,
-                        //         };
-                        //         let faint_color = egui::Color32::from_rgba_unmultiplied(
-                        //             self.colors.accent_color.r(),
-                        //             self.colors.accent_color.g(),
-                        //             self.colors.accent_color.b(),
-                        //             40,
-                        //         );
-                        //         let unfocused_stroke = egui::Stroke {
-                        //             color: faint_color,
-                        //             width: 1.0,
-                        //         };
-                        //         self.nav_system.paint_overlays_in_ui(
-                        //             ui,
-                        //             focused_stroke,
-                        //             unfocused_stroke,
-                        //         );
-                        //     }
                         self.paint_overlays_in_ui(ui);
                     });
             }
@@ -1059,10 +1046,9 @@ impl eframe::App for AppState {
                         self.patch_rom_shortcuts();
                     }
                     // Paint overlays for header controls, clipped to this header row
-                        self.paint_overlays_in_ui(ui);
+                    self.paint_overlays_in_ui(row);
                 });
                 ui.separator();
-
                 let rows = self.build_rom_rows();
                 // list from self.roms (store it in AppState)
                 egui::ScrollArea::vertical().show(ui, |ui| {
@@ -1072,7 +1058,6 @@ impl eframe::App for AppState {
                     let rom_row_base: u16 = ROM_LIST_ROW_BASE;
                     for (vis_row, r) in rows.iter().enumerate() {
                         let selected = self.selected_rom_index == Some(r.index);
-
                         // Draw each row
                         let clicked = ui
                             .horizontal(|row| {
