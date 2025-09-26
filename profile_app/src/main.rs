@@ -306,10 +306,11 @@ impl AppState {
         let cfg = self.cfg.clone();
         let instances = self.instances.clone();
         let selected_idx = self.selected_idx;
+        let known = self.get_roms().clone();
         self.set_status_line("Scanning ROMs...".into());
         let _ = std::thread::spawn(move || {
             let res =
-                profile_core::roms::scan_roms_and_init_profiles(&cfg, &instances, &selected_idx);
+                profile_core::roms::scan_roms_and_init_profiles(&cfg, &instances, &selected_idx, &known);
             match res {
                 Ok((r, i)) => {
                     let _ = tx.send(ScanMsg::Done(r, i));

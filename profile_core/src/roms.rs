@@ -1,4 +1,5 @@
 use std::io::Read;
+use std::path::PathBuf;
 use std::{hash::Hasher, io::BufReader};
 
 #[derive(Debug, Clone, Eq, PartialEq, Hash, serde::Serialize, serde::Deserialize)]
@@ -25,8 +26,10 @@ pub fn common_rom_exts() -> std::collections::HashSet<&'static str> {
     exts
 }
 
-pub fn save_rom_database(saves_root: &std::path::Path,
-    mut roms: Vec<RomEntry>) -> anyhow::Result<()> {
+pub fn save_rom_database(
+    saves_root: &std::path::Path,
+    mut roms: Vec<RomEntry>,
+) -> anyhow::Result<()> {
     let file = rom_database_path(saves_root);
     if let Some(parent) = file.parent() {
         std::fs::create_dir_all(parent)?;
@@ -56,7 +59,6 @@ fn rom_database_path(saves_root: &std::path::Path) -> std::path::PathBuf {
     saves_root.join("Profiles/_manager/rom_db.json")
 }
 
-
 fn compute_gxhash(path: std::path::PathBuf) -> std::io::Result<u64> {
     let file = std::fs::File::open(path)?;
     let mut reader = BufReader::new(file);
@@ -83,6 +85,7 @@ pub fn game_id_for_content(path: &std::path::Path) -> std::io::Result<GameId> {
 pub fn scan_roms(
     roots: &[std::path::PathBuf],
     exts: &std::collections::HashSet<&str>,
+    known: &Vec<RomEntry>,
 ) -> Vec<RomEntry> {
     use std::collections::HashSet;
     let mut seen: HashSet<String> = HashSet::new();
@@ -103,6 +106,11 @@ pub fn scan_roms(
                     if exts.contains(ext.as_str()) {
                         let canon = std::fs::canonicalize(e.path())
                             .unwrap_or_else(|_| e.path().to_path_buf());
+                        let r = known.iter().find(|x| x.content_path == canon);
+                        if r.is_some() {
+                            out.push(r.unwrap().clone());
+                            continue;
+                        }
                         let canon_s = canon.as_os_str().to_string_lossy().to_string();
                         if seen.insert(canon_s.clone()) {
                             let id = game_id_for_content(&canon);
@@ -132,26 +140,26 @@ pub fn scan_roms_and_init_profiles(
     cfg: &crate::config::AppConfig,
     instances: &Vec<crate::retroarch::RaInstance>,
     selected_idx: &usize,
-) -> anyhow::Result<(Vec<RomEntry>, std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus>)> {
-                let exts = crate::roms::common_rom_exts();
-                let roots = crate::config::expanded_rom_roots(&cfg);
-                let roms = crate::roms::scan_roms(&roots, &exts);
-                // store roms in self
-                // Initialize profiles ONLY for ROMs that have a Steam shortcut
-                let inst = &instances[*selected_idx];
-                let mut integ: std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus> = std::collections::HashMap::new();
-                let map =  crate::steam::map_roms_to_shortcuts(&roms, inst)?;
-                        integ = map.clone();
-                        for rom in &roms {
-                            let has_shortcut = map
-                                .get(&rom.id)
-                                .map_or(false, |s| !s.hits.is_empty());
-                            if has_shortcut {
-                                crate::profiles::ensure_default_and_activate_if_missing(
-                                    &inst,
-                                    &rom,
-                                )?;
-                            }
-                        }
-                Ok((roms, integ))
+    known: &Vec<crate::roms::RomEntry>,
+) -> anyhow::Result<(
+    Vec<RomEntry>,
+    std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus>,
+)> {
+    let exts = crate::roms::common_rom_exts();
+    let roots = crate::config::expanded_rom_roots(&cfg);
+    let roms = crate::roms::scan_roms(&roots, &exts, &known);
+    // store roms in self
+    // Initialize profiles ONLY for ROMs that have a Steam shortcut
+    let inst = &instances[*selected_idx];
+    let mut integ: std::collections::HashMap<crate::roms::GameId, crate::steam::IntegrationStatus> =
+        std::collections::HashMap::new();
+    let map = crate::steam::map_roms_to_shortcuts(&roms, inst)?;
+    integ = map.clone();
+    for rom in &roms {
+        let has_shortcut = map.get(&rom.id).map_or(false, |s| !s.hits.is_empty());
+        if has_shortcut {
+            crate::profiles::ensure_default_and_activate_if_missing(&inst, &rom)?;
+        }
+    }
+    Ok((roms, integ))
 }
