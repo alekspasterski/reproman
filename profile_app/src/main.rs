@@ -309,8 +309,12 @@ impl AppState {
         let known = self.get_roms().clone();
         self.set_status_line("Scanning ROMs...".into());
         let _ = std::thread::spawn(move || {
-            let res =
-                profile_core::roms::scan_roms_and_init_profiles(&cfg, &instances, &selected_idx, &known);
+            let res = profile_core::roms::scan_roms_and_init_profiles(
+                &cfg,
+                &instances,
+                &selected_idx,
+                &known,
+            );
             match res {
                 Ok((r, i)) => {
                     let _ = tx.send(ScanMsg::Done(r, i));
@@ -339,6 +343,7 @@ impl AppState {
     fn build_rom_rows(&self) -> Vec<RomRowVM> {
         let filter = self.filter.to_lowercase();
         let mut rows = Vec::new();
+        let mut known_hashes = Vec::new();
 
         for (i, rom) in self.get_roms().iter().enumerate() {
             if !filter.is_empty() && !rom.label.to_lowercase().contains(&filter) {
@@ -369,15 +374,19 @@ impl AppState {
                 .to_string();
 
             let needs_patch = integration.map_or(false, |s| s.needs_patch);
-
-            rows.push(RomRowVM {
-                index: i,
-                title: title.to_string(),
-                subtitle,
-                has_shortcut,
-                needs_patch,
-                rom: rom.clone(),
-            });
+            if known_hashes.contains(&rom.id) {
+                continue;
+            } else {
+                known_hashes.push(rom.id.clone());
+                rows.push(RomRowVM {
+                    index: i,
+                    title: title.to_string(),
+                    subtitle,
+                    has_shortcut,
+                    needs_patch,
+                    rom: rom.clone(),
+                });
+            }
         }
 
         // Sort "with shortcut" first, then by title
@@ -387,6 +396,14 @@ impl AppState {
                 .then(a.title.to_lowercase().cmp(&b.title.to_lowercase()))
         });
         rows
+    }
+
+    fn save_config(&self) -> anyhow::Result<()> {
+        profile_core::config::save_app_config(
+            &self.instances[self.selected_idx].saves,
+            self.cfg.clone(),
+            self.instances[self.selected_idx].kind,
+        )
     }
 
     fn patch_rom_shortcuts(&mut self) -> () {
@@ -1155,6 +1172,7 @@ impl eframe::App for AppState {
                 }
                 if let Some(idx) = to_remove {
                     self.cfg.rom_roots.remove(idx);
+                    self.save_config();
                 }
                 self.paint_overlays_in_ui(ui);
             });
