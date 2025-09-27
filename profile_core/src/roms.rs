@@ -37,7 +37,7 @@ pub fn save_rom_database(
 
     let bytes = serde_json::to_vec_pretty(&roms)?;
 
-    let tmp = file.with_extension(".tmp");
+    let tmp = file.with_extension("tmp");
     std::fs::write(&tmp, &bytes)?;
     std::fs::rename(&tmp, &file)?;
     Ok(())

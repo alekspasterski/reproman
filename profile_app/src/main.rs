@@ -70,6 +70,7 @@ struct AppState {
     last_selected_rom_index: Option<usize>,
     // Background ROM scan result channel
     scan_rx: Option<std::sync::mpsc::Receiver<ScanMsg>>,
+    ongoing_scan: bool,
 }
 
 // Messages from background ROM scan worker
@@ -138,6 +139,7 @@ impl AppState {
             panels_anim_duration: 0.30, // slowed by ~20%
             last_selected_rom_index: None,
             scan_rx: None,
+            ongoing_scan: false,
         };
 
         if let Err(e) = s.init_core() {
@@ -149,7 +151,7 @@ impl AppState {
     }
 
     fn set_status_line(&self, msg: String) {
-        let mut ls = match self.status_line.lock() {
+        match self.status_line.lock() {
             Ok(mut a) => {
                 *a = msg.clone();
             }
@@ -302,6 +304,7 @@ impl AppState {
     }
 
     fn scan_roms(&mut self) {
+        self.ongoing_scan = true;
         let (tx, rx) = std::sync::mpsc::channel();
         let cfg = self.cfg.clone();
         let instances = self.instances.clone();
@@ -542,9 +545,11 @@ impl eframe::App for AppState {
                         profile_core::roms::save_rom_database(saves, r);
                         self.set_integration(i);
                         self.set_status_line(format!("Scanned {} ROMs", self.get_roms().len()));
+                        self.ongoing_scan = false;
                     }
                     ScanMsg::Error(msg) => {
                         self.set_status_line(msg);
+                        self.ongoing_scan = false;
                     }
                 }
             }
@@ -1403,6 +1408,16 @@ impl eframe::App for AppState {
                     }
                 });
                 self.paint_overlays_in_ui(ui);
+            });
+        }
+
+        // Show "Scanning..." modal.
+        if self.ongoing_scan {
+            egui::Modal::new(egui::Id::new("Modal ROM Scan")).show(ctx, |ui| {
+                ui.vertical_centered(|ui| {
+                    ui.spinner();
+                ui.label("ROM scan is underway...")
+                });
             });
         }
 

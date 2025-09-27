@@ -13,4 +13,5 @@
 - It would be nice to have a file called "game-info.txt" in every profile
   with the game's title.
   Or maybe info.json with hash and other stuff?
-- Auto save config on all changes?
+- Rescan ROMs after new ROM dir is added
+- Flatpak build + start using Makefiles
