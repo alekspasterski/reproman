@@ -61,17 +61,34 @@ fn rom_database_path(saves_root: &std::path::Path) -> std::path::PathBuf {
 
 fn compute_gxhash(path: std::path::PathBuf) -> std::io::Result<u64> {
     let file = std::fs::File::open(path)?;
+    let file_size = file.metadata()?;
+    let file_size = file_size.len();
     let mut reader = BufReader::new(file);
     let mut hasher = gxhash::GxHasher::default();
-    let mut buf = [0u8; 64 * 1024];
+    let mut buf = [0u8; 128 * 1024];
 
-    loop {
-        let n = reader.read(&mut buf)?;
-        if n == 0 {
-            break;
+    if file_size < 16 * 1024 * 1024 {
+        loop {
+            let n = reader.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.write(&buf[..n]);
         }
-        hasher.write(&buf[..n]);
+    } else {
+        // If file is larger than 16 MiB, we only hash parts of it
+        loop {
+            let mut buf = [0u8; 16 * 1024];
+            let n = reader.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.write(&buf[..n]);
+            let _ = reader.seek_relative(16*1024*1024 - n as i64);
+        }
+        hasher.write(&file_size.to_le_bytes());
     }
+
     Ok(hasher.finish())
 }
 

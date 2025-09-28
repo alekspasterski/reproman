@@ -117,10 +117,17 @@ pub fn detect_ra_shortcut_kind(sc: &ssu::shortcut::ShortcutOwned) -> Option<RaSh
     if combined.contains("org.libretro.retroarch") {
         return Some(RaShotcutKind::Flatpak);
     }
+    // Apparently EmuDeck creates it's own custom script to launch emulators...
+    if combined.contains("retroarch.sh") {
+        // TODO Parse the file and return the correct value
+        // For now we assume it is a Flatpak
+        return Some(RaShotcutKind::Flatpak);
+    }
     // Native RA: look for the retroarch binary name anywhere in the command
     if combined.contains("retroarch") {
         return Some(RaShotcutKind::Native);
     }
+
     None
 }
 
