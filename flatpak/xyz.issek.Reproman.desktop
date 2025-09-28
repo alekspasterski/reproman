@@ -1,0 +1,9 @@
+[Desktop Entry]
+Name=reproman
+Comment=Manage profiles for RetroArch games launched via Steam
+Exec=reproman
+Terminal=false
+Type=Application
+Categories=Utility;Game;
+StartupNotify=true
+Icon=xyz.issek.Reproman

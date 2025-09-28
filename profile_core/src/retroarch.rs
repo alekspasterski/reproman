@@ -16,6 +16,7 @@ fn candidate_bases() -> Vec<(RaKind, std::path::PathBuf)> {
     let home = std::env::var_os("HOME")
         .map(std::path::PathBuf::from)
         .expect("HOME not set");
+    println!("HOME = {}", home.display());
     vec![
         (RaKind::Native, home.join(".config/retroarch")),
         (
@@ -66,9 +67,12 @@ pub fn detect_instances() -> Vec<RaInstance> {
 
     for (kind, base) in candidate_bases() {
         let cfg = base.join("retroarch.cfg");
+        println!("Checking if {} exists...", cfg.display());
         if !cfg.exists() {
+            println!("{} does not exist.", cfg.display());
             continue;
         }
+        println!("{} does exist.", cfg.display());
 
         let text = match std::fs::read_to_string(&cfg) {
             Ok(t) => t,

@@ -1,0 +1,43 @@
+{
+  "app-id": "xyz.issek.Reproman",
+  "runtime": "org.freedesktop.Platform",
+  "runtime-version": "25.08",
+  "sdk": "org.freedesktop.Sdk",
+  "sdk-extensions": [
+    "org.freedesktop.Sdk.Extension.rust-stable"
+  ],
+  "command": "reproman",
+  "finish-args": [
+    "--share=ipc",
+    "--socket=wayland",
+    "--socket=fallback-x11",
+    "--device=all",
+    "--filesystem=home",
+    "--filesystem=~/.var/app/org.libretro.RetroArch"
+  ],
+  "modules": [
+    {
+      "name": "retro-manager",
+      "buildsystem": "simple",
+      "build-options": {
+        "env": {
+          "CARGO_HOME": "/run/build/retro-manager/cargo",
+          "RUSTFLAGS": "-C target-feature=+aes,+sse2"
+        },
+        "append-path": "/usr/lib/sdk/rust-stable/bin",
+        "build-args": ["--share=network"]
+      },
+      "sources": [
+        {
+          "type": "dir",
+          "path": ".."
+        }
+      ],
+      "build-commands": [
+        "cargo build --release -p profile_app",
+        "install -Dm755 target/release/profile_app /app/bin/reproman",
+        "install -Dm644 flatpak/xyz.issek.Reproman.desktop /app/share/applications/xyz.issek.Reproman.desktop"
+      ]
+    }
+  ]
+}

@@ -1,1 +1,6 @@
 target/
+.venv
+.cargo
+.flatpak-builder
+build-dir/
+repo/

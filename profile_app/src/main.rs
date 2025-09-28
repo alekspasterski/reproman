@@ -85,7 +85,7 @@ enum ScanMsg {
 impl AppState {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Deck-friendly scale is optional here
-        cc.egui_ctx.set_pixels_per_point(2.5);
+        cc.egui_ctx.set_pixels_per_point(1.0);
 
         let mut s = Self {
             fullscreen: true,
@@ -1229,6 +1229,7 @@ impl eframe::App for AppState {
                     if add.clicked() {
                         let rom_dir_to_add = self.rom_dir_to_add.clone();
                         self.cfg.rom_roots.push(rom_dir_to_add.into());
+                        // TODO No guard in case there is no RetroArch instace
                         let saves = &self.instances[self.selected_idx].saves;
                         if let Err(e) = profile_core::config::save_app_config(
                             saves,

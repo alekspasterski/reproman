@@ -14,4 +14,11 @@
   with the game's title.
   Or maybe info.json with hash and other stuff?
 - Rescan ROMs after new ROM dir is added
-- Flatpak build + start using Makefiles
+- Implement behaviour in case we cannot detect a Retroarch instancoe
+- Cannot detect (the Flatpak version of?) Retroarch when inside of flatpak
+- Need to adjust flatpak FS permisssions
+- Remove '.bin' files for now - too much trouble
+- My config is being copied into the flatpak??? - YES- because I sync my retroarch saves dirs,
+  duh.
+- This means that I absoluitely need to handle empty dirs gracefully - they are expected.
+- Replace hashing with an optimized unique ID generation
