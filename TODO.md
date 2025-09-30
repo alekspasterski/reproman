@@ -22,3 +22,6 @@
 - Robust retroarch.sh handling
 - I *may* have to implement a controller friendly folder picket. Yeah...
   Or at least search for ROM dirs automagically.
+  
+Done:
+- Fixed: duplicate ROMs were hidden instead of shown once (UI dedup now prefers entries with Steam shortcuts)

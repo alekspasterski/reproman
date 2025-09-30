@@ -346,21 +346,41 @@ impl AppState {
     fn build_rom_rows(&self) -> Vec<RomRowVM> {
         let filter = self.filter.to_lowercase();
         let mut rows = Vec::new();
-        let mut known_hashes = Vec::new();
 
-        for (i, rom) in self.get_roms().iter().enumerate() {
+        // 1) Choose exactly one ROM per GameId, preferring one that has a Steam shortcut
+        use std::collections::HashMap;
+        let roms = self.get_roms();
+        let integration_guard = self.get_integration();
+        let mut chosen: HashMap<roms::GameId, (usize, bool)> = HashMap::new(); // id -> (index, has_shortcut)
+
+        for (i, rom) in roms.iter().enumerate() {
+            let has_shortcut = integration_guard
+                .get(&rom.id)
+                .map_or(false, |s| !s.hits.is_empty());
+            match chosen.get(&rom.id) {
+                None => {
+                    chosen.insert(rom.id.clone(), (i, has_shortcut));
+                }
+                Some((_, prev_has_shortcut)) => {
+                    // Prefer an entry that has a shortcut
+                    if !*prev_has_shortcut && has_shortcut {
+                        chosen.insert(rom.id.clone(), (i, has_shortcut));
+                    }
+                }
+            }
+        }
+
+        // 2) Build rows from chosen representatives, apply filter/flags, compute titles
+        for (id, (i, has_shortcut)) in chosen.into_iter() {
+            let rom = &roms[i];
             if !filter.is_empty() && !rom.label.to_lowercase().contains(&filter) {
                 continue;
             }
-            let integration = {
-                let guard = self.get_integration();
-                guard.get(&rom.id).cloned()
-            };
-            let has_shortcut = integration.clone().map_or(false, |s| !s.hits.is_empty());
             if self.show_only_shortcuts && !has_shortcut {
                 continue;
             }
 
+            let integration = integration_guard.get(&id).cloned();
             // Prefer Steam shortcut name if present
             let title = integration
                 .clone()
@@ -377,22 +397,17 @@ impl AppState {
                 .to_string();
 
             let needs_patch = integration.map_or(false, |s| s.needs_patch);
-            if known_hashes.contains(&rom.id) {
-                continue;
-            } else {
-                known_hashes.push(rom.id.clone());
-                rows.push(RomRowVM {
-                    index: i,
-                    title: title.to_string(),
-                    subtitle,
-                    has_shortcut,
-                    needs_patch,
-                    rom: rom.clone(),
-                });
-            }
+            rows.push(RomRowVM {
+                index: i,
+                title: title.to_string(),
+                subtitle,
+                has_shortcut,
+                needs_patch,
+                rom: rom.clone(),
+            });
         }
 
-        // Sort "with shortcut" first, then by title
+        // 3) Sort "with shortcut" first, then by title
         rows.sort_by(|a, b| {
             (b.has_shortcut as u8)
                 .cmp(&(a.has_shortcut as u8))
@@ -1242,6 +1257,9 @@ impl eframe::App for AppState {
                                 profile_core::config::expanded_rom_roots(&self.cfg);
                             self.set_status_line("Config saved".into());
                         }
+                        // Rescan all dirs
+                        self.refresh_integration();
+                        self.scan_roms();
                         self.show_rom_select_modal = false;
                     }
                 });
@@ -1417,7 +1435,7 @@ impl eframe::App for AppState {
             egui::Modal::new(egui::Id::new("Modal ROM Scan")).show(ctx, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.spinner();
-                ui.label("ROM scan is underway...")
+                    ui.label("ROM scan is underway...")
                 });
             });
         }
