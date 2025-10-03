@@ -2,11 +2,11 @@ mod controller;
 mod navigation;
 
 use controller::{Action as PadAction, GamepadManager};
-use egui::{FontData, FontDefinitions, FontFamily, Key};
+use egui::{FontData, FontDefinitions, FontFamily};
 use egui::{FontId, TextStyle};
 use navigation::{Dir, NavRegExt, NavigationSystem};
 pub(crate) use profile_core::{roms, steam};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Mutex, MutexGuard};
 
 // Fixed height (in points) for the ROM details panel on the Profile screen
 const ROM_DETAILS_PANEL_HEIGHT: f32 = 140.0;
@@ -85,7 +85,7 @@ enum ScanMsg {
 impl AppState {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         // Deck-friendly scale is optional here
-        cc.egui_ctx.set_pixels_per_point(1.0);
+        cc.egui_ctx.set_pixels_per_point(3.0);
 
         let mut s = Self {
             fullscreen: true,
@@ -150,6 +150,44 @@ impl AppState {
         s
     }
 
+    // Draw horizontally auto-scrolling text (marquee) if it doesn't fit in the given width.
+    fn marquee_text(&self, ui: &mut egui::Ui, _id: egui::Id, text: &str, max_width: f32, color: egui::Color32) {
+        let font_id = TextStyle::Body.resolve(ui.style());
+        let galley = ui.painter().layout_no_wrap(text.to_owned(), font_id, color);
+        let text_size = galley.size();
+        // If it fits, only allocate the space needed so following widgets (badges) align nicely.
+        if text_size.x <= max_width {
+            let (rect, _resp) = ui.allocate_exact_size(egui::vec2(text_size.x, text_size.y), egui::Sense::hover());
+            ui.painter().galley(rect.left_top(), galley, color);
+            return;
+        }
+
+        // Otherwise, allocate the full width and animate a scrolling marquee.
+        let width = max_width.max(1.0);
+        let (rect, _resp) = ui.allocate_exact_size(egui::vec2(width, text_size.y), egui::Sense::hover());
+        let painter = ui.painter().with_clip_rect(rect);
+
+        let gap = 32.0f32;
+        let total = text_size.x + gap;
+        // Tie scroll speed to screen size (points/sec), not pixels.
+        // Roughly move ~8% of screen width per second, with a floor for tiny windows.
+        let screen_w = ui.ctx().screen_rect().width().max(1.0);
+        let speed = (screen_w * 0.08).max(40.0);
+        let pause = 1.0f32; // seconds to pause after a full scroll cycle
+        let t = ui.input(|i| i.time as f32);
+        let cycle = total / speed; // time to move one full cycle
+        let period = cycle + pause;
+        let tm = t % period;
+        let offset = if tm < cycle { tm * speed } else { total };
+
+        let mut x = rect.left() - offset;
+        let y = rect.top();
+        while x < rect.right() {
+            painter.galley(egui::pos2(x, y), galley.clone(), color);
+            x += total;
+        }
+    }
+
     fn set_status_line(&self, msg: String) {
         match self.status_line.lock() {
             Ok(mut a) => {
@@ -168,7 +206,7 @@ impl AppState {
     }
 
     fn set_roms(&self, roms: Vec<profile_core::roms::RomEntry>) {
-        let mut guard = self.roms.lock();
+        let guard = self.roms.lock();
         match guard {
             Ok(mut g) => {
                 *g = roms;
@@ -191,7 +229,7 @@ impl AppState {
         &self,
         integration: std::collections::HashMap<roms::GameId, steam::IntegrationStatus>,
     ) {
-        let mut guard = self.integration.lock();
+        let guard = self.integration.lock();
         match guard {
             Ok(mut g) => {
                 *g = integration;
@@ -869,7 +907,14 @@ impl eframe::App for AppState {
                             if let Some(rom) = self.get_roms().get(idx) {
                                 ui.heading("Details");
                                 ui.label(format!("Title: {}", rom.label));
-                                ui.label(format!("Path: {}", rom.content_path.display()));
+                                ui.horizontal(|row| {
+                                    row.label("Path:");
+                                    let w = row.available_width();
+                                    let id = egui::Id::new(("marquee_path", &rom.id));
+                                    let text = rom.content_path.display().to_string();
+                                    let color = row.visuals().text_color();
+                                    self.marquee_text(row, id, &text, w, color);
+                                });
                             }
                         }
                     });
@@ -1100,8 +1145,15 @@ impl eframe::App for AppState {
                         let clicked = ui
                             .horizontal(|row| {
                                 let resp = row.selectable_label(selected, &r.title);
-                                // Subtitle
-                                row.label(egui::RichText::new(&r.subtitle).italics().weak());
+                                // Subtitle (auto-scroll if truncated). Reserve space for badges to the right
+                                let badge_reserve = 140.0; // approximate width needed for badges
+                                let sub_w = (row.available_width() - badge_reserve)
+                                    .max(100.0)
+                                    .min(420.0);
+                                let weak = row.visuals().weak_text_color();
+                                let sub_id = egui::Id::new(("marquee_subtitle", r.index));
+                                self.marquee_text(row, sub_id, &r.subtitle, sub_w, weak);
+                                row.add_space(6.0);
 
                                 // Badges
                                 if r.needs_patch {

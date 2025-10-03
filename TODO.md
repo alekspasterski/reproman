@@ -20,7 +20,6 @@
 - Robust retroarch.sh handling
 - I *may* have to implement a controller friendly folder picket. Yeah...
   Or at least search for ROM dirs automagically.
-- Removing a ROM dir should also trigger a full rescan
-  
-Done:
-- Fixed: duplicate ROMs were hidden instead of shown once (UI dedup now prefers entries with Steam shortcuts)
+- Need to finally implement scaling solution
+- Need to do something about the 'needs patch' button, cause it easily 
+  can get behind other UI elements
