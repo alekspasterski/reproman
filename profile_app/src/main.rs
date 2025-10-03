@@ -1180,7 +1180,8 @@ impl eframe::App for AppState {
                     self.show_rom_select_modal = true;
                 }
                 let mut to_remove: Option<usize> = None;
-                for (idx, root) in self.cfg.rom_roots.iter().enumerate() {
+                let iterboi = self.cfg.rom_roots.clone();
+                for (idx, root) in iterboi.iter().enumerate() {
                     ui.horizontal(|row| {
                         row.label(root);
                         let rem = row.button("Remove");
@@ -1192,7 +1193,18 @@ impl eframe::App for AppState {
                 }
                 if let Some(idx) = to_remove {
                     self.cfg.rom_roots.remove(idx);
-                    self.save_config();
+                    match self.save_config() {
+                        Ok(()) =>  {
+                            // Update expanded roots and rescan after config change
+                            self.rom_roots_expanded =
+                                profile_core::config::expanded_rom_roots(&self.cfg);
+                            // Rescan all dirs now that config is updated
+                            self.scan_roms();
+                        },
+                        Err(e) => {
+                            self.set_status_line(format!("Error writing config: {e}"));
+                        },
+                    }
                 }
                 self.paint_overlays_in_ui(ui);
             });

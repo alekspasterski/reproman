@@ -13,7 +13,11 @@
     "--socket=fallback-x11",
     "--device=all",
     "--filesystem=home",
-    "--filesystem=~/.var/app/org.libretro.RetroArch"
+    "--filesystem=~/.var/app/org.libretro.RetroArch",
+    "--filesystem=~/.steam",
+    "--filesystem=~/.local/share/Steam/userdata",
+    "--filesystem=host"
+
   ],
   "modules": [
     {

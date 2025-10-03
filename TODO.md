@@ -13,15 +13,14 @@
 - It would be nice to have a file called "game-info.txt" in every profile
   with the game's title.
   Or maybe info.json with hash and other stuff?
-- Rescan ROMs after new ROM dir is added
 - Implement behaviour in case we cannot detect a Retroarch instancoe
-- Need to adjust flatpak FS permisssions (probs will need host)
 - Remove '.bin' files for now - too much trouble
 - This means that I absoluitely need to handle empty dirs gracefully - they are expected.
 - Multithreaded rom scan?
 - Robust retroarch.sh handling
 - I *may* have to implement a controller friendly folder picket. Yeah...
   Or at least search for ROM dirs automagically.
+- Removing a ROM dir should also trigger a full rescan
   
 Done:
 - Fixed: duplicate ROMs were hidden instead of shown once (UI dedup now prefers entries with Steam shortcuts)
